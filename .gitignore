@@ -38,6 +38,13 @@ pnpm-debug.log*
 # Node / frontend
 node_modules/
 .pnpm-store/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 dist/
 build/
 .next/
@@ -108,4 +115,3 @@ qdrant_storage/
 # Deployment/tooling
 .vercel/
 .netlify/
-
