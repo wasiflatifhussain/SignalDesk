@@ -12,12 +12,12 @@ router = APIRouter(prefix="/api/market", tags=["market data"])
 
 def _short_error(exc: MarketDataError) -> str:
     labels = {
-        "rate_limited": "rate limited",
-        "missing_api_key": "missing API key",
-        "premium_required": "premium endpoint",
-        "profile_unavailable": "profile unavailable",
-        "quote_unavailable": "quote unavailable",
-        "history_unavailable": "history unavailable",
+        "rate_limited": "data will update later",
+        "missing_api_key": "not configured",
+        "premium_required": "needs higher plan",
+        "profile_unavailable": "details are unavailable",
+        "quote_unavailable": "price is unavailable",
+        "history_unavailable": "history is unavailable",
     }
     return labels.get(exc.code, str(exc))
 
@@ -28,7 +28,7 @@ def _refresh_message(errors: list[str]) -> str:
     shown = ", ".join(errors[:4])
     if len(errors) > 4:
         shown += f", +{len(errors) - 4} more"
-    return f"Market data refreshed with partial coverage: {shown}."
+    return f"Portfolio data was partially updated. Pending items: {shown}."
 
 
 @router.post("/refresh", response_model=PortfolioRead)
@@ -42,11 +42,11 @@ def refresh_market_data(db: Session = Depends(get_db)) -> dict:
         try:
             market_data.get_or_refresh_quote(db, holding.ticker)
         except MarketDataError as exc:
-            errors.append(f"{holding.ticker} quote {_short_error(exc)}")
+            errors.append(f"{holding.ticker} quote: {_short_error(exc)}")
         try:
             market_data.get_or_refresh_company_profile(db, holding.ticker)
         except MarketDataError as exc:
-            errors.append(f"{holding.ticker} profile {_short_error(exc)}")
+            errors.append(f"{holding.ticker} profile: {_short_error(exc)}")
 
     portfolio = get_demo_portfolio(db)
     return portfolio_with_market_context(db, portfolio, _refresh_message(errors))
@@ -63,11 +63,11 @@ def refresh_ticker(ticker: str, db: Session = Depends(get_db)) -> dict:
     try:
         market_data.get_or_refresh_quote(db, symbol)
     except MarketDataError as exc:
-        errors.append(f"quote {_short_error(exc)}")
+        errors.append(f"quote: {_short_error(exc)}")
     try:
         market_data.get_or_refresh_company_profile(db, symbol)
     except MarketDataError as exc:
-        errors.append(f"profile {_short_error(exc)}")
+        errors.append(f"profile: {_short_error(exc)}")
 
     portfolio = get_demo_portfolio(db)
     message = f"{symbol} market data refreshed." if not errors else f"{symbol}: {', '.join(errors)}."

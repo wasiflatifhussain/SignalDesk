@@ -80,7 +80,7 @@ function toastMessage(message: string): string {
     message.includes("1 request per second") ||
     message.includes("25 requests per day")
   ) {
-    return "Alpha Vantage rate limit reached. Try again later or use cached data.";
+    return "Market data is busy. Please try again later.";
   }
   if (message.length > 180) {
     return `${message.slice(0, 177)}...`;
@@ -179,13 +179,9 @@ export function PortfolioWorkspace() {
         : await createHolding({ ticker: form.ticker, ...payload });
       applyPortfolio(nextPortfolio);
       if (nextPortfolio.market_data_message) {
-        toast.warning(toastMessage(nextPortfolio.market_data_message));
+        toast.info(toastMessage(nextPortfolio.market_data_message));
       } else {
-        toast.success(
-          editingId
-            ? "Holding updated."
-            : "Holding added with Alpha Vantage price data.",
-        );
+        toast.success(editingId ? "Holding updated." : "Holding added.");
       }
       resetForm();
     } catch (err) {
@@ -238,7 +234,7 @@ export function PortfolioWorkspace() {
       if (nextPortfolio.market_data_message) {
         toast.warning(toastMessage(nextPortfolio.market_data_message));
       } else {
-        toast.success("Market data refreshed.");
+        toast.success("Portfolio updated.");
       }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to refresh market data."));

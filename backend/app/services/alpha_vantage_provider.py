@@ -1,13 +1,12 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from threading import Lock
-from time import monotonic, sleep
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
-from app.services.cache import get_json, set_json, wait_for_rate_limit_slot
+from app.services.cache import get_json, set_json
+from app.services.rate_limiter import wait_for_rate_limit_slot
 
 settings = get_settings()
 
@@ -15,9 +14,6 @@ ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
 QUOTE_TTL_SECONDS = 15 * 60
 PROFILE_TTL_SECONDS = 7 * 24 * 60 * 60
 HISTORY_TTL_SECONDS = 12 * 60 * 60
-MIN_SECONDS_BETWEEN_REQUESTS = 1.1
-_request_lock = Lock()
-_last_request_at = 0.0
 
 
 class MarketDataError(RuntimeError):
@@ -42,16 +38,10 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 def _respect_free_tier_burst_limit() -> None:
-    global _last_request_at
-
-    if wait_for_rate_limit_slot("alpha-vantage", MIN_SECONDS_BETWEEN_REQUESTS):
-        return
-
-    with _request_lock:
-        elapsed = monotonic() - _last_request_at
-        if elapsed < MIN_SECONDS_BETWEEN_REQUESTS:
-            sleep(MIN_SECONDS_BETWEEN_REQUESTS - elapsed)
-        _last_request_at = monotonic()
+    wait_for_rate_limit_slot(
+        "alpha-vantage",
+        settings.alpha_vantage_min_seconds_between_requests,
+    )
 
 
 def _provider_error(message: Any) -> MarketDataError:
