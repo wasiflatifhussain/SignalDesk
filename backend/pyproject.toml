@@ -1,0 +1,36 @@
+[project]
+name = "signaldeck-backend"
+version = "0.1.0"
+description = "FastAPI backend for SignalDesk"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.13.0",
+    "fastapi[standard]>=0.115.0",
+    "httpx>=0.27.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "psycopg[binary]>=3.2.0",
+    "pydantic-settings>=2.5.0",
+    "redis>=5.0.0",
+    "sqlalchemy>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.6.0",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]

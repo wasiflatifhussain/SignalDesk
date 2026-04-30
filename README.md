@@ -374,3 +374,43 @@ SignalDesk can demonstrate:
 * CI/CD, later
 
 The project should be built in a way that is impressive but still realistic to finish.
+
+---
+
+# 12. Development setup
+
+## Local services
+
+SignalDesk uses PostgreSQL and Redis for local development.
+
+```bash
+docker compose up -d
+```
+
+## Backend
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e "backend[dev]"
+cp backend/.env.example backend/.env
+cd backend
+uvicorn app.main:app --reload
+```
+
+Health check:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+## Frontend
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+The frontend expects the backend at `NEXT_PUBLIC_API_BASE_URL`, which defaults to `http://localhost:8000`.
