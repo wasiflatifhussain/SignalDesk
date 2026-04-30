@@ -4,8 +4,8 @@ import { PortfolioWorkspace } from "@/components/portfolio/portfolio-workspace";
 
 export default function PortfolioPage() {
   return (
-    <main className="mx-auto min-h-screen w-full max-w-7xl px-6 py-8 sm:px-10">
-      <nav className="flex items-center justify-between border-b border-line pb-5">
+    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
+      <nav className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
         <Link href="/" className="font-mono text-sm font-semibold uppercase tracking-[0.28em]">
           SignalDesk
         </Link>
@@ -14,11 +14,11 @@ export default function PortfolioPage() {
         </Link>
       </nav>
 
-      <section className="py-10">
+      <section className="py-8 sm:py-10">
         <p className="font-mono text-xs font-semibold uppercase tracking-[0.3em] text-accent-dark">
           Phase 2
         </p>
-        <h1 className="mt-4 max-w-4xl text-5xl font-semibold tracking-[-0.06em]">
+        <h1 className="mt-4 max-w-4xl text-4xl font-semibold tracking-[-0.06em] sm:text-5xl">
           Portfolio Workspace
         </h1>
         <p className="mt-4 max-w-3xl text-lg leading-8 text-muted">

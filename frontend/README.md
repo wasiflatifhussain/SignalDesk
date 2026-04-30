@@ -83,3 +83,17 @@ Requirements:
 * `ALPHA_VANTAGE_API_KEY` set in `backend/.env`
 
 The add-holding form requires Alpha Vantage to fetch the current market price. If the API key is missing or rate-limited, the holding is not added and the UI shows an error.
+
+## Phase 3 Risk Snapshot
+
+The Portfolio page now renders a responsive deterministic risk snapshot from the backend:
+
+* largest holding concentration
+* top 3 concentration
+* estimated annualized volatility
+* maximum drawdown
+* sector exposure
+* worst recent holding
+* data coverage notes
+
+The section stacks on mobile and keeps the holdings table horizontally scrollable for smaller screens.

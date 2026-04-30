@@ -148,4 +148,53 @@ Company profiles: 90 days
 Historical prices: 24 hours
 ```
 
+Redis is used below the DB-backed market data layer. Postgres stores normalized, durable market
+data used by portfolio/risk/report logic. Redis stores short-lived raw Alpha Vantage responses and
+temporary rate-limit locks.
+
+Refresh flow:
+
+```text
+Route
+-> check Postgres normalized data first
+-> if fresh, return Postgres data
+-> if missing/stale, enter provider layer
+-> provider checks Redis raw-response cache
+-> if Redis misses, call Alpha Vantage
+-> save normalized data to Postgres and raw response to Redis
+```
+
+Redis examples:
+
+```text
+alpha:quote:MSFT
+alpha:profile:MSFT
+alpha:history:MSFT:daily:compact
+rate-limit:alpha-vantage
+```
+
+If Redis is unavailable, the app still runs. Provider response caching is skipped and the Alpha
+Vantage rate limiter falls back to an in-process limiter, which is fine for local development but
+weaker for multi-worker production.
+
 If the API key is missing or rate-limited, adding or refreshing market data returns an error instead of creating unsupported pricing data.
+
+## Phase 3 Risk Metrics API
+
+Risk metrics are deterministic and use the portfolio holdings plus stored market data.
+
+```text
+GET /api/portfolio/risk-snapshot
+```
+
+The endpoint returns:
+
+* largest holding concentration
+* top 3 holdings concentration
+* sector exposure
+* annualized volatility
+* maximum drawdown
+* worst recent holding return
+* data coverage warnings when historical prices are incomplete
+
+Historical prices are refreshed through the DB-backed market data layer only when stale or missing.

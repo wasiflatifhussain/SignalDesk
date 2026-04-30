@@ -12,6 +12,17 @@ from app.services.portfolio_calculator import build_portfolio_response
 router = APIRouter(prefix="/api", tags=["portfolio"])
 
 
+def _short_market_data_error(exc: MarketDataError) -> str:
+    labels = {
+        "rate_limited": "market data is busy, profile details will update later.",
+        "missing_api_key": "market data is not configured.",
+        "premium_required": "this profile needs a higher market-data plan.",
+        "profile_unavailable": "profile details are not available for this ticker.",
+        "quote_unavailable": "price is not available for this ticker.",
+    }
+    return labels.get(exc.code, str(exc))
+
+
 def get_demo_portfolio(db: Session) -> Portfolio:
     portfolio = db.scalar(
         select(Portfolio).options(selectinload(Portfolio.holdings)).order_by(Portfolio.id).limit(1)
@@ -61,13 +72,19 @@ def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)) -> dic
         try:
             market_data.get_or_refresh_company_profile(db, payload.ticker)
         except MarketDataError as exc:
-            market_data_message = f"Holding added, but company profile was not refreshed: {exc}"
+            market_data_message = (
+                f"Holding added. Some company details are missing because "
+                f"{_short_market_data_error(exc)}"
+            )
         else:
-            market_data_message = "Holding added with cached or refreshed market data."
+            market_data_message = None
     except MarketDataError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Could not add holding because market price was not fetched: {exc}",
+            detail=(
+                "Could not add holding because "
+                f"{_short_market_data_error(exc)}"
+            ),
         )
 
     holding = Holding(

@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1):\d+"
     alpha_vantage_api_key: str | None = None
+    alpha_vantage_min_seconds_between_requests: float = 1.1
+    risk_lookback_days: int = 90
+    risk_trading_days_per_year: int = 252
     openrouter_api_key: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

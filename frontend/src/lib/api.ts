@@ -45,6 +45,40 @@ export type Portfolio = {
   market_data_message: string | null;
 };
 
+export type RiskMetric = {
+  value: number | null;
+  label: string;
+  description: string;
+};
+
+export type SectorExposure = {
+  sector: string;
+  market_value: number;
+  weight: number;
+};
+
+export type HoldingRiskContribution = {
+  ticker: string;
+  market_value: number;
+  weight: number;
+  recent_return: number | null;
+};
+
+export type RiskSnapshot = {
+  portfolio_id: number;
+  as_of_date: string;
+  lookback_days: number;
+  overall_label: string;
+  top_holding_concentration: RiskMetric;
+  top_three_concentration: RiskMetric;
+  annualized_volatility: RiskMetric;
+  maximum_drawdown: RiskMetric;
+  worst_recent_holding: HoldingRiskContribution | null;
+  sector_exposure: SectorExposure[];
+  holding_risk: HoldingRiskContribution[];
+  data_warnings: string[];
+};
+
 export type HoldingPayload = {
   ticker: string;
   quantity: number;
@@ -84,6 +118,10 @@ export async function getHealth(): Promise<HealthResponse | null> {
 
 export function getPortfolio(): Promise<Portfolio> {
   return request<Portfolio>("/api/portfolio", { cache: "no-store" });
+}
+
+export function getRiskSnapshot(): Promise<RiskSnapshot> {
+  return request<RiskSnapshot>("/api/portfolio/risk-snapshot", { cache: "no-store" });
 }
 
 export function createHolding(payload: HoldingPayload): Promise<Portfolio> {

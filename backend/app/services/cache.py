@@ -10,7 +10,7 @@ settings = get_settings()
 _redis: Redis | None = None
 
 
-def _client() -> Redis | None:
+def get_redis_client() -> Redis | None:
     global _redis
     if _redis is None:
         try:
@@ -22,7 +22,7 @@ def _client() -> Redis | None:
 
 
 def get_json(key: str) -> dict[str, Any] | list[Any] | None:
-    client = _client()
+    client = get_redis_client()
     if client is None:
         return None
     try:
@@ -33,7 +33,7 @@ def get_json(key: str) -> dict[str, Any] | list[Any] | None:
 
 
 def set_json(key: str, value: dict[str, Any] | list[Any], ttl_seconds: int) -> None:
-    client = _client()
+    client = get_redis_client()
     if client is None:
         return
     try:
