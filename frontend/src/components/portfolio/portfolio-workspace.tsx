@@ -14,10 +14,13 @@ import {
   createHolding,
   deleteHolding,
   getPortfolio,
+  getRiskSnapshot,
   Holding,
   HoldingPayload,
   Portfolio,
   refreshMarketData,
+  RiskMetric,
+  RiskSnapshot,
   updateHolding,
 } from "@/lib/api";
 
@@ -32,6 +35,13 @@ const sampleHoldings: HoldingPayload[] = [
   { ticker: "AAPL", quantity: 20, average_cost: 180 },
   { ticker: "JPM", quantity: 10, average_cost: 195 },
 ];
+
+const tableHeaderCellClass = "px-3 py-3 lg:px-5 lg:py-3.5";
+const tableCellClass = "border-t border-line/70 px-3 py-3 lg:px-5 lg:py-3.5";
+const stickyTickerCellClass =
+  "sticky left-0 z-10 border-r border-t border-line/70 bg-card px-3 py-3 font-mono font-semibold lg:px-5 lg:py-3.5";
+const stickyActionCellClass =
+  "sticky right-0 z-10 border-l border-t border-line/70 bg-card px-2.5 py-3 lg:px-4 lg:py-3.5";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -71,6 +81,57 @@ function plClass(value: number | null): string {
   return "text-muted";
 }
 
+function labelClass(label: string): string {
+  if (label === "high") return "border-red-200 bg-red-50 text-red-800";
+  if (label === "elevated")
+    return "border-amber-200 bg-amber-50 text-amber-800";
+  if (label === "moderate")
+    return "border-yellow-200 bg-yellow-50 text-yellow-800";
+  if (label === "low") return "border-teal-200 bg-teal-50 text-teal-800";
+  return "border-line bg-stone-100 text-muted";
+}
+
+function formatRiskMetric(
+  metric: RiskMetric,
+  kind: "percent" | "plain" = "percent",
+): string {
+  if (metric.value === null) return "Not enough data";
+  return kind === "percent"
+    ? formatPercent(metric.value)
+    : `${metric.value.toFixed(2)}`;
+}
+
+function topHoldingTicker(snapshot: RiskSnapshot): string | null {
+  return snapshot.holding_risk[0]?.ticker ?? null;
+}
+
+function topThreeTickers(snapshot: RiskSnapshot): string {
+  const tickers = snapshot.holding_risk
+    .slice(0, 3)
+    .map((holding) => holding.ticker);
+  return tickers.length > 0 ? tickers.join(", ") : "Not enough holdings";
+}
+
+function overallRiskHelp(snapshot: RiskSnapshot | null): string {
+  if (!snapshot) {
+    return "Overall risk is unavailable until the portfolio has enough market data.";
+  }
+
+  const drivers = [
+    ["largest position", snapshot.top_holding_concentration.label],
+    ["top 3 positions", snapshot.top_three_concentration.label],
+    ["volatility", snapshot.annualized_volatility.label],
+    ["max drawdown", snapshot.maximum_drawdown.label],
+  ].filter(([, label]) => label === snapshot.overall_label);
+
+  const driverText =
+    drivers.length > 0
+      ? `Main driver: ${drivers.map(([name]) => name).join(", ")}.`
+      : "Based on concentration, volatility, and drawdown checks.";
+
+  return `${driverText} Run a Risk Analysis Report or ask the Copilot for deeper context.`;
+}
+
 function sourceLabel(source: string): string {
   return source === "manual_fallback" ? "Stored price" : "Alpha Vantage";
 }
@@ -97,6 +158,8 @@ export function PortfolioWorkspace() {
   const [form, setForm] = useState<HoldingPayload>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [riskSnapshot, setRiskSnapshot] = useState<RiskSnapshot | null>(null);
+  const [isRiskLoading, setIsRiskLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -112,16 +175,28 @@ export function PortfolioWorkspace() {
     setPortfolio(nextPortfolio);
   }, []);
 
+  const loadRiskSnapshot = useCallback(async () => {
+    setIsRiskLoading(true);
+    try {
+      setRiskSnapshot(await getRiskSnapshot());
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to load risk snapshot."));
+    } finally {
+      setIsRiskLoading(false);
+    }
+  }, []);
+
   const loadPortfolio = useCallback(async () => {
     setIsLoading(true);
     try {
       applyPortfolio(await getPortfolio());
+      await loadRiskSnapshot();
     } catch (err) {
       toast.error(errorMessage(err, "Unable to load portfolio."));
     } finally {
       setIsLoading(false);
     }
-  }, [applyPortfolio]);
+  }, [applyPortfolio, loadRiskSnapshot]);
 
   useEffect(() => {
     // Initial client-side load for the portfolio workspace API state.
@@ -183,6 +258,7 @@ export function PortfolioWorkspace() {
       } else {
         toast.success(editingId ? "Holding updated." : "Holding added.");
       }
+      void loadRiskSnapshot();
       resetForm();
     } catch (err) {
       toast.error(errorMessage(err, "Unable to save holding."));
@@ -195,6 +271,7 @@ export function PortfolioWorkspace() {
     setIsSaving(true);
     try {
       applyPortfolio(await deleteHolding(holdingId));
+      void loadRiskSnapshot();
       toast.success("Holding deleted.");
       if (editingId === holdingId) resetForm();
     } catch (err) {
@@ -217,6 +294,7 @@ export function PortfolioWorkspace() {
       }
       if (nextPortfolio) {
         applyPortfolio(nextPortfolio);
+        void loadRiskSnapshot();
         toast.success("Sample portfolio added.");
       }
     } catch (err) {
@@ -231,6 +309,7 @@ export function PortfolioWorkspace() {
     try {
       const nextPortfolio = await refreshMarketData();
       applyPortfolio(nextPortfolio);
+      void loadRiskSnapshot();
       if (nextPortfolio.market_data_message) {
         toast.warning(toastMessage(nextPortfolio.market_data_message));
       } else {
@@ -421,6 +500,8 @@ export function PortfolioWorkspace() {
         </section>
       </section>
 
+      <RiskSnapshotPanel snapshot={riskSnapshot} isLoading={isRiskLoading} />
+
       <section className="overflow-hidden rounded-[1.75rem] border border-line bg-card/90 shadow-xl shadow-stone-900/10">
         <div className="flex flex-col justify-between gap-3 border-b border-line p-5 sm:flex-row sm:items-end sm:p-6">
           <div>
@@ -442,22 +523,32 @@ export function PortfolioWorkspace() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-sm">
-            <thead className="bg-stone-100/70 text-xs uppercase tracking-[0.16em] text-muted">
+          <table className="w-full min-w-[860px] border-separate border-spacing-0 text-left text-xs sm:text-sm lg:min-w-[980px]">
+            <thead className="bg-stone-100/70 text-[11px] uppercase tracking-[0.14em] text-muted sm:text-xs sm:tracking-[0.16em]">
               <tr>
-                <th className="sticky left-0 z-20 border-r border-line bg-stone-100 px-5 py-3.5">
+                <th className="sticky left-0 z-20 border-r border-line bg-stone-100 px-3 py-3 lg:px-5 lg:py-3.5">
                   Ticker
                 </th>
-                <th className="px-5 py-3.5">Company</th>
-                <th className="px-5 py-3.5">Sector</th>
-                <th className="px-5 py-3.5 text-right">Qty</th>
-                <th className="px-5 py-3.5 text-right">Avg Cost</th>
-                <th className="px-5 py-3.5 text-right">Current Price</th>
-                <th className="px-5 py-3.5 text-right">Day Chg</th>
-                <th className="px-5 py-3.5 text-right">Market Value</th>
-                <th className="px-5 py-3.5 text-right">P/L</th>
-                <th className="px-5 py-3.5 text-right">Weight</th>
-                <th className="sticky right-0 z-20 border-l border-line bg-stone-100 px-5 py-3.5 text-right">
+                <th className={tableHeaderCellClass}>Company</th>
+                <th className={tableHeaderCellClass}>Sector</th>
+                <th className={`${tableHeaderCellClass} text-right`}>Qty</th>
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  Avg Cost
+                </th>
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  Current Price
+                </th>
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  Day Chg
+                </th>
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  Market Value
+                </th>
+                <th className={`${tableHeaderCellClass} text-right`}>P/L</th>
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  Weight
+                </th>
+                <th className="sticky right-0 z-20 w-[3.75rem] border-l border-line bg-stone-100 px-2.5 py-3 text-center lg:w-20 lg:px-4 lg:py-3.5">
                   Actions
                 </th>
               </tr>
@@ -479,22 +570,22 @@ export function PortfolioWorkspace() {
                     key={holding.id}
                     className="border-t border-line/70 align-top"
                   >
-                    <td className="sticky left-0 z-10 border-r border-t border-line/70 bg-card px-5 py-3.5 font-mono font-semibold">
+                    <td className={stickyTickerCellClass}>
                       {holding.ticker}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-muted">
+                    <td className={`${tableCellClass} text-muted`}>
                       {holding.company_name ?? "-"}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-muted">
+                    <td className={`${tableCellClass} text-muted`}>
                       {holding.sector ?? "-"}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-right">
+                    <td className={`${tableCellClass} text-right`}>
                       {numberFormatter.format(holding.quantity)}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-right">
+                    <td className={`${tableCellClass} text-right`}>
                       {formatCurrency(holding.average_cost)}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-right">
+                    <td className={`${tableCellClass} text-right`}>
                       <div className="font-semibold">
                         {formatCurrency(holding.current_price)}
                       </div>
@@ -506,26 +597,26 @@ export function PortfolioWorkspace() {
                       </div>
                     </td>
                     <td
-                      className={`border-t border-line/70 px-5 py-3.5 text-right font-mono ${plClass(holding.day_change_pct)}`}
+                      className={`${tableCellClass} text-right font-mono ${plClass(holding.day_change_pct)}`}
                     >
                       {formatPercent(holding.day_change_pct)}
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-right font-semibold">
+                    <td className={`${tableCellClass} text-right font-semibold`}>
                       {formatCurrency(holding.market_value)}
                     </td>
                     <td
-                      className={`border-t border-line/70 px-5 py-3.5 text-right font-semibold ${plClass(holding.unrealized_pl)}`}
+                      className={`${tableCellClass} text-right font-semibold ${plClass(holding.unrealized_pl)}`}
                     >
                       {formatSignedCurrency(holding.unrealized_pl)}
                       <span className="ml-2 font-mono text-xs">
                         {formatPercent(holding.unrealized_pl_pct)}
                       </span>
                     </td>
-                    <td className="border-t border-line/70 px-5 py-3.5 text-right font-mono">
+                    <td className={`${tableCellClass} text-right font-mono`}>
                       {formatPercent(holding.weight)}
                     </td>
-                    <td className="sticky right-0 z-10 border-l border-t border-line/70 bg-card px-5 py-3.5">
-                      <div className="flex justify-end gap-2">
+                    <td className={stickyActionCellClass}>
+                      <div className="flex flex-col items-center gap-1.5 lg:gap-2">
                         <button
                           type="button"
                           onClick={() => startEdit(holding)}
@@ -554,6 +645,207 @@ export function PortfolioWorkspace() {
         </div>
       </section>
     </div>
+  );
+}
+
+function RiskSnapshotPanel({
+  snapshot,
+  isLoading,
+}: {
+  snapshot: RiskSnapshot | null;
+  isLoading: boolean;
+}) {
+  const metrics = snapshot
+    ? [
+        {
+          title: "Largest Position",
+          metric: snapshot.top_holding_concentration,
+          detail: topHoldingTicker(snapshot) ?? "No holdings yet",
+        },
+        {
+          title: "Top 3 Positions",
+          metric: snapshot.top_three_concentration,
+          detail: topThreeTickers(snapshot),
+        },
+        {
+          title: "Volatility",
+          metric: snapshot.annualized_volatility,
+          detail: `${snapshot.lookback_days}-day annualized estimate`,
+          help: "Volatility estimates how much the portfolio value has moved day to day, annualized from recent stored price history.",
+        },
+        {
+          title: "Max Drawdown",
+          metric: snapshot.maximum_drawdown,
+          detail: `${snapshot.lookback_days}-day peak-to-trough decline`,
+          help: "Maximum drawdown is the largest decline from a recent portfolio peak to a later low over the measured window.",
+        },
+      ]
+    : [];
+
+  return (
+    <section className="rounded-[1.75rem] border border-line bg-card/90 p-5 shadow-xl shadow-stone-900/10 sm:p-6">
+      <div className="flex flex-col justify-between gap-3 border-b border-line pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="font-mono text-xs font-semibold uppercase tracking-[0.24em] text-muted">
+            Risk Snapshot
+          </p>
+          <h2 className="mt-3 text-2xl font-semibold">
+            Deterministic portfolio risk
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
+            Concentration, sector exposure, volatility, and drawdown calculated
+            from portfolio holdings and stored market data.
+          </p>
+        </div>
+        <div className="flex w-fit items-center gap-2">
+          <span
+            className={`rounded-full border px-3 py-1.5 text-sm font-semibold capitalize ${
+              snapshot
+                ? labelClass(snapshot.overall_label)
+                : labelClass("unavailable")
+            }`}
+          >
+            {isLoading
+              ? "Loading"
+              : `Overall: ${snapshot?.overall_label ?? "Unavailable"}`}
+          </span>
+          <span
+            className="info-dot"
+            tabIndex={0}
+            aria-label={overallRiskHelp(snapshot)}
+            data-tooltip={overallRiskHelp(snapshot)}
+          >
+            i
+          </span>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="py-10 text-muted">Calculating risk snapshot...</div>
+      ) : !snapshot ? (
+        <div className="py-10 text-muted">Risk snapshot is unavailable.</div>
+      ) : (
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {metrics.map(({ title, metric, detail, help }) => (
+              <div
+                key={title}
+                className="rounded-2xl border border-line bg-stone-50/60 p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-muted">
+                        {title}
+                      </p>
+                      {help ? (
+                        <span
+                          className="info-dot"
+                          tabIndex={0}
+                          aria-label={help}
+                          data-tooltip={help}
+                        >
+                          i
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-2 text-2xl font-semibold tracking-[-0.04em]">
+                      {formatRiskMetric(metric)}
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-muted">
+                      {detail}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${labelClass(
+                      metric.label,
+                    )}`}
+                  >
+                    {metric.label}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-muted">
+                  {metric.description}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+            <div className="rounded-2xl border border-line bg-stone-50/60 p-4">
+              <p className="text-sm font-semibold text-muted">
+                Sector Exposure
+              </p>
+              <div className="mt-4 max-h-[7.75rem] space-y-3 overflow-y-auto pr-2">
+                {snapshot.sector_exposure.length === 0 ? (
+                  <p className="text-sm text-muted">No sector data yet.</p>
+                ) : (
+                  snapshot.sector_exposure.map((sector) => (
+                    <div key={sector.sector}>
+                      <div className="mb-1 flex justify-between gap-3 text-sm">
+                        <span className="font-semibold">{sector.sector}</span>
+                        <span className="font-mono text-muted">
+                          {formatPercent(sector.weight)}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-stone-200">
+                        <div
+                          className="h-full rounded-full bg-accent"
+                          style={{
+                            width: `${Math.max(sector.weight * 100, 2)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-line bg-stone-50/60 p-4">
+              <p className="text-sm font-semibold text-muted">
+                Worst Recent Holding
+              </p>
+              {snapshot.worst_recent_holding ? (
+                <div className="mt-3">
+                  <div className="flex items-end justify-between gap-3">
+                    <span className="font-mono text-2xl font-semibold">
+                      {snapshot.worst_recent_holding.ticker}
+                    </span>
+                    <span
+                      className={plClass(
+                        snapshot.worst_recent_holding.recent_return,
+                      )}
+                    >
+                      {formatPercent(
+                        snapshot.worst_recent_holding.recent_return,
+                      )}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-muted">
+                    Recent return over the available {snapshot.lookback_days}
+                    -day window.
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-muted">
+                  Not enough holding history yet.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {snapshot.data_warnings.length > 0 ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 xl:col-span-2">
+              <p className="font-semibold">Data coverage note</p>
+              <p className="mt-1">
+                {snapshot.data_warnings.slice(0, 3).join(" ")}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </section>
   );
 }
 

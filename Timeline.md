@@ -107,7 +107,7 @@ Replace mock/manual prices with real cached market data.
 * Quote refresh.
 * Company overview fetch.
 * Historical price fetch.
-* Redis caching.
+* Redis provider-response caching and shared rate-limit coordination.
 * Data freshness timestamps.
 
 
@@ -118,9 +118,9 @@ Replace mock/manual prices with real cached market data.
 * Create `historical_prices` table.
 * Create `company_profiles` table.
 * Fetch quotes using `GLOBAL_QUOTE`.
-* Fetch historical prices using `TIME_SERIES_DAILY_ADJUSTED`.
+* Fetch historical prices using `TIME_SERIES_DAILY`.
 * Fetch company profile data using `OVERVIEW`.
-* Add Redis caching for quotes, historical prices, and company profiles.
+* Add Redis caching for raw Alpha Vantage responses.
 * Add `/api/market/refresh` endpoint.
 
 ## Frontend Tasks
@@ -135,7 +135,8 @@ Replace mock/manual prices with real cached market data.
 
 * Common tickers such as AAPL, NVDA, and JPM can fetch quote/profile data.
 * Refreshing market data respects cache behavior.
-* Market data is stored in PostgreSQL and cached in Redis.
+* Normalized market data is stored in PostgreSQL.
+* Raw provider responses and rate-limit locks use Redis.
 * Portfolio page uses real market data.
 
 ---
@@ -158,13 +159,26 @@ Add deterministic portfolio risk metrics before AI report generation.
 
 ## Backend Tasks
 
-* Build `portfolio_calculator.py`.
-* Build `risk_metrics.py`.
-* Calculate sector exposure from company profile data.
-* Calculate historical portfolio value series from holdings and adjusted close prices.
-* Calculate volatility.
-* Calculate maximum drawdown.
+* Build `risk_metrics.py` as the deterministic risk engine.
 * Add `/api/portfolio/risk-snapshot` endpoint.
+* Reuse existing portfolio, quote, company profile, and historical price tables.
+* Use DB-backed market data first, refreshing historical prices only when stale or missing.
+* Calculate top holding concentration.
+* Calculate top 3 holdings concentration.
+* Calculate sector exposure from company profile data.
+* Calculate a historical portfolio value series from current holdings and stored daily close prices.
+* Calculate annualized volatility from daily returns.
+* Calculate maximum drawdown from the historical portfolio value series.
+* Calculate worst recent holding return.
+* Return data coverage warnings when history/profile data is incomplete.
+* Keep all calculations deterministic and AI-free.
+
+## Backend Testing Tasks
+
+* Add unit tests for daily returns, annualized volatility, maximum drawdown, risk labels, overall labels, and portfolio value series construction.
+* Add endpoint tests for `/api/portfolio/risk-snapshot` using an isolated SQLite test database.
+* Mock historical refresh calls in endpoint tests so tests do not depend on Alpha Vantage or network access.
+* Verify sparse/incomplete historical data produces safe `unavailable` metrics and clear warnings.
 
 ## Frontend Tasks
 
@@ -173,6 +187,8 @@ Add deterministic portfolio risk metrics before AI report generation.
 * Show volatility and drawdown.
 * Show sector exposure if available.
 * Add data freshness warnings.
+* Keep the section responsive on mobile with stacked cards and readable warnings.
+* Load risk metrics separately from portfolio CRUD so the page can show portfolio state even if risk data is delayed.
 
 ## Success Criteria
 
@@ -182,7 +198,49 @@ Add deterministic portfolio risk metrics before AI report generation.
 
 ---
 
-# Phase 4: Report Data Pipeline Without AI
+# Phase 4: User Accounts And Portfolio Ownership
+
+## Goal
+
+Move from one shared demo portfolio to user-owned portfolios before report/report-copilot data is built on top of it.
+
+## Scope
+
+* User identity model.
+* Portfolio ownership.
+* Current-user backend dependency.
+* User-scoped holdings and risk reads.
+* Demo/guest portfolio fallback for interviews.
+* Auth-provider-ready seams without needing full production auth UI immediately.
+
+## Backend Tasks
+
+* Add a `users` table or app-user table for local ownership.
+* Add `user_id`/owner relationship to portfolios.
+* Seed a demo user and demo portfolio.
+* Build a `get_current_user` dependency that returns the demo user for now.
+* Replace `get_demo_portfolio` usage in portfolio/risk API routes with current-user portfolio loading.
+* Add authorization helpers so later report/copilot routes can enforce owner access consistently.
+* Keep market data tables global/shared across users.
+* Add tests for user-owned portfolio loading and cross-user access denial.
+
+## Frontend Tasks
+
+* Keep the current demo-user flow for speed.
+* Prepare API client and UI copy for user-owned portfolio state.
+* Add first-run empty-state copy for when a user has no portfolio yet.
+* Defer full sign in/sign out UI until a real auth provider is selected.
+
+## Success Criteria
+
+* Portfolio and risk endpoints operate through a current-user ownership path.
+* The shared demo portfolio is no longer hardcoded as the product path.
+* Reports can be added next with user ownership from day one.
+* Market data remains shared and cached globally.
+
+---
+
+# Phase 5: Report Data Pipeline Without AI
 
 ## Goal
 
@@ -232,7 +290,7 @@ Build the report structure and data pipeline before OpenRouter integration.
 
 ---
 
-# Phase 5: AI Report Generation
+# Phase 6: AI Report Generation
 
 ## Goal
 
@@ -286,7 +344,7 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 
 ---
 
-# Phase 6: Report Copilot
+# Phase 7: Report Copilot
 
 ## Goal
 
@@ -341,7 +399,7 @@ Add follow-up Q&A grounded in the generated report.
 
 ---
 
-# Phase 7: Demo Usage Limits And Cost Controls
+# Phase 8: Demo Usage Limits And Cost Controls
 
 ## Goal
 
@@ -354,6 +412,8 @@ Protect paid APIs and AI credits before sharing the demo.
 * Redis usage counter.
 * Friendly limit-reached UI.
 * Cache TTL enforcement.
+* Background market-data refresh planning/implementation.
+* Quota-aware provider request budgeting.
 
 ## Expensive Actions
 
@@ -378,6 +438,11 @@ Do not count:
 * Enforce limits on report generation.
 * Enforce limits on copilot questions.
 * Enforce refresh cooldowns.
+* Add background refresh worker or scheduler for tracked tickers.
+* Spread stale market/news refreshes over a scheduled window instead of refreshing all stale tickers inside user requests.
+* Track active tickers from user-owned portfolios and recent reports.
+* Add quota-aware provider budgeting so the app can fail fast or defer refreshes before burning daily API quota.
+* Add jitter to market/news freshness windows to reduce cache-stampede alignment.
 
 ## Frontend Tasks
 
@@ -390,10 +455,12 @@ Do not count:
 * API/AI usage is budget-controlled.
 * Limit errors are clear and friendly.
 * Demo can be shared safely.
+* Stale market/news data can be refreshed gradually in the background.
+* User-triggered refreshes avoid burst behavior and do not become the only path for keeping data current.
 
 ---
 
-# Phase 8: Polish And Demo Readiness
+# Phase 9: Polish And Demo Readiness
 
 ## Goal
 
