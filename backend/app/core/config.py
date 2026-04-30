@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldeck"
     redis_url: str = "redis://localhost:6379/0"
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1):\d+"
     alpha_vantage_api_key: str | None = None
     openrouter_api_key: str | None = None
 

@@ -110,7 +110,6 @@ Replace mock/manual prices with real cached market data.
 * Redis caching.
 * Data freshness timestamps.
 
-## Backend Tasks
 
 * Build `market_data_provider.py` abstraction.
 * Build `alpha_vantage_provider.py` implementation.

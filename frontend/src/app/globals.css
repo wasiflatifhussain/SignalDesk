@@ -43,6 +43,66 @@ a {
   text-decoration: none;
 }
 
+.field-input {
+  width: 100%;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: rgba(255, 250, 240, 0.9);
+  padding: 0.8rem 1rem;
+  color: var(--foreground);
+  outline: none;
+}
+
+.field-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+}
+
+.info-dot {
+  position: relative;
+  display: inline-flex;
+  height: 1.1rem;
+  width: 1.1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  cursor: help;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.info-dot::after {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.6rem);
+  z-index: 20;
+  width: min(18rem, 70vw);
+  transform: translateX(-50%) translateY(0.25rem);
+  border-radius: 0.9rem;
+  background: #18201d;
+  color: #fffaf0;
+  content: attr(data-tooltip);
+  opacity: 0;
+  padding: 0.75rem 0.9rem;
+  pointer-events: none;
+  text-transform: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.info-dot:hover::after,
+.info-dot:focus::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 ::selection {
   background: rgba(15, 118, 110, 0.22);
 }

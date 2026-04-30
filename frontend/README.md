@@ -38,7 +38,7 @@ The frontend reads the backend URL from `NEXT_PUBLIC_API_BASE_URL`.
 Default value in `frontend/.env.example`:
 
 ```text
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 ```
 
 If the backend is running on `127.0.0.1`, either `localhost` or `127.0.0.1` should work locally.
@@ -62,3 +62,24 @@ Run production server after build:
 ```bash
 npm run start
 ```
+
+## Phase 1 Portfolio Workspace
+
+The Portfolio page is available at:
+
+```text
+http://localhost:3000/portfolio
+```
+
+Phase 1 uses manual/mock current prices. Real market prices will be added in Phase 2.
+
+## Phase 2 Market Data
+
+The Portfolio page can refresh Alpha Vantage-backed market data through the backend.
+
+Requirements:
+
+* Backend running on `http://127.0.0.1:8000`
+* `ALPHA_VANTAGE_API_KEY` set in `backend/.env`
+
+The add-holding form requires Alpha Vantage to fetch the current market price. If the API key is missing or rate-limited, the holding is not added and the UI shows an error.
