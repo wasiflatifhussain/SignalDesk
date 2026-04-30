@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
-from app.services.cache import get_json, set_json
+from app.services.cache import get_json, set_json, wait_for_rate_limit_slot
 
 settings = get_settings()
 
@@ -21,12 +21,14 @@ _last_request_at = 0.0
 
 
 class MarketDataError(RuntimeError):
-    pass
+    def __init__(self, message: str, code: str = "provider_error") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _require_api_key() -> str:
     if not settings.alpha_vantage_api_key:
-        raise MarketDataError("ALPHA_VANTAGE_API_KEY is missing in backend/.env.")
+        raise MarketDataError("Alpha Vantage API key is missing.", code="missing_api_key")
     return settings.alpha_vantage_api_key
 
 
@@ -42,11 +44,27 @@ def _decimal(value: Any) -> Decimal | None:
 def _respect_free_tier_burst_limit() -> None:
     global _last_request_at
 
+    if wait_for_rate_limit_slot("alpha-vantage", MIN_SECONDS_BETWEEN_REQUESTS):
+        return
+
     with _request_lock:
         elapsed = monotonic() - _last_request_at
         if elapsed < MIN_SECONDS_BETWEEN_REQUESTS:
             sleep(MIN_SECONDS_BETWEEN_REQUESTS - elapsed)
         _last_request_at = monotonic()
+
+
+def _provider_error(message: Any) -> MarketDataError:
+    text = str(message)
+    normalized = text.lower()
+
+    if "1 request per second" in normalized or "25 requests per day" in normalized:
+        return MarketDataError("Alpha Vantage rate limit reached. Try again later.", code="rate_limited")
+    if "premium" in normalized:
+        return MarketDataError("Alpha Vantage endpoint requires a premium plan.", code="premium_required")
+    if "invalid api call" in normalized or "error message" in normalized:
+        return MarketDataError("Alpha Vantage rejected the request.", code="invalid_request")
+    return MarketDataError("Alpha Vantage market data is temporarily unavailable.")
 
 
 def _request(function: str, cache_key: str, ttl_seconds: int, **params: str) -> dict[str, Any]:
@@ -62,11 +80,11 @@ def _request(function: str, cache_key: str, ttl_seconds: int, **params: str) -> 
         data = response.json()
 
     if "Error Message" in data:
-        raise MarketDataError(str(data["Error Message"]))
+        raise _provider_error(data["Error Message"])
     if "Note" in data:
-        raise MarketDataError(str(data["Note"]))
+        raise _provider_error(data["Note"])
     if "Information" in data:
-        raise MarketDataError(str(data["Information"]))
+        raise _provider_error(data["Information"])
 
     set_json(cache_key, data, ttl_seconds)
     return data
@@ -83,7 +101,7 @@ def get_quote(ticker: str) -> dict[str, Any]:
     quote = data.get("Global Quote", {})
     price = _decimal(quote.get("05. price"))
     if price is None:
-        raise MarketDataError(f"Alpha Vantage did not return a quote for {symbol}.")
+        raise MarketDataError(f"Quote unavailable for {symbol}.", code="quote_unavailable")
 
     return {
         "ticker": symbol,
@@ -102,7 +120,7 @@ def get_company_profile(ticker: str) -> dict[str, Any]:
         symbol=symbol,
     )
     if not data or not data.get("Symbol"):
-        raise MarketDataError(f"Alpha Vantage did not return a company profile for {symbol}.")
+        raise MarketDataError(f"Company profile unavailable for {symbol}.", code="profile_unavailable")
 
     return {
         "ticker": symbol,
@@ -127,7 +145,7 @@ def get_historical_prices(ticker: str) -> list[dict[str, Any]]:
     )
     series = data.get("Time Series (Daily)", {})
     if not series:
-        raise MarketDataError(f"Alpha Vantage did not return historical prices for {symbol}.")
+        raise MarketDataError(f"Historical prices unavailable for {symbol}.", code="history_unavailable")
 
     rows = []
     for day, values in series.items():
