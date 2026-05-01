@@ -198,6 +198,14 @@ The endpoint returns:
 * data coverage warnings when historical prices are incomplete
 
 Historical prices are refreshed through the DB-backed market data layer only when stale or missing.
+Volatility and drawdown are coverage-aware: by default at least 80% of portfolio value must have
+usable historical prices, configured by `RISK_HISTORY_MIN_COVERAGE`. If coverage is lower, those
+history-based metrics return `unavailable` with a warning instead of showing a partial portfolio
+estimate as if it were complete.
+
+Quote refreshes use cached data conservatively. If a quote exists but is stale and the provider
+refresh fails, the API can continue using the latest cached quote and returns a warning. If no quote
+exists for a ticker, adding that holding still fails because the portfolio cannot be valued.
 
 ## Phase 4A User Ownership Foundation
 

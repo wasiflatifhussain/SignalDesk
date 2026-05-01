@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     alpha_vantage_min_seconds_between_requests: float = 1.1
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
+    risk_history_min_coverage: float = 0.8
     demo_user_external_id: str = "demo-local-user"
     demo_user_email: str = "demo@signaldeck.local"
     demo_user_display_name: str = "Demo User"

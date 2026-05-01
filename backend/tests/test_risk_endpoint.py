@@ -10,6 +10,7 @@ from app.api.dependencies import get_current_user
 from app.db.session import Base, get_db
 from app.main import app
 from app.models import CompanyProfile, HistoricalPrice, Holding, MarketQuote, Portfolio
+from app.services.alpha_vantage_provider import MarketDataError
 from app.services import market_data
 from app.services.users import get_or_create_demo_user
 
@@ -136,4 +137,89 @@ def test_risk_snapshot_endpoint_reports_limited_history(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["annualized_volatility"]["label"] == "unavailable"
-    assert "AAA has limited price history for risk calculations." in body["data_warnings"]
+    assert any(
+        "Volatility and drawdown are unavailable because only 0% of portfolio value has usable price history"
+        in warning
+        for warning in body["data_warnings"]
+    )
+
+
+def test_risk_snapshot_marks_history_metrics_unavailable_when_coverage_is_low(monkeypatch) -> None:
+    monkeypatch.setattr(market_data, "get_or_refresh_historical_prices", lambda db, ticker: 0)
+    with TestingSessionLocal() as db:
+        user = get_or_create_demo_user(db)
+        portfolio = Portfolio(user_id=user.id, name="Partial", base_currency="USD")
+        db.add(portfolio)
+        db.flush()
+        db.add_all(
+            [
+                Holding(
+                    portfolio_id=portfolio.id,
+                    ticker="AAA",
+                    quantity=Decimal("1"),
+                    average_cost=Decimal("100"),
+                    mock_current_price=Decimal("100"),
+                ),
+                Holding(
+                    portfolio_id=portfolio.id,
+                    ticker="BBB",
+                    quantity=Decimal("9"),
+                    average_cost=Decimal("100"),
+                    mock_current_price=Decimal("100"),
+                ),
+                MarketQuote(
+                    ticker="AAA",
+                    current_price=Decimal("100"),
+                    previous_close=Decimal("99"),
+                    fetched_at=datetime.now(timezone.utc),
+                ),
+                MarketQuote(
+                    ticker="BBB",
+                    current_price=Decimal("100"),
+                    previous_close=Decimal("99"),
+                    fetched_at=datetime.now(timezone.utc),
+                ),
+            ]
+        )
+        start_date = date.today() - timedelta(days=3)
+        for offset, price in enumerate([Decimal("95"), Decimal("98"), Decimal("100")]):
+            db.add(
+                HistoricalPrice(
+                    ticker="AAA",
+                    date=start_date + timedelta(days=offset),
+                    close=price,
+                    adjusted_close=price,
+                    fetched_at=datetime.now(timezone.utc),
+                )
+            )
+        db.commit()
+
+    response = client.get("/api/portfolio/risk-snapshot")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["annualized_volatility"]["value"] is None
+    assert body["maximum_drawdown"]["value"] is None
+    assert any("only 10% of portfolio value has usable price history" in warning for warning in body["data_warnings"])
+
+
+def test_stale_quote_is_used_when_refresh_fails(monkeypatch) -> None:
+    def fail_quote(db: Session, ticker: str) -> MarketQuote:
+        raise MarketDataError("rate limited", code="rate_limited")
+
+    monkeypatch.setattr(market_data, "refresh_quote", fail_quote)
+    with TestingSessionLocal() as db:
+        db.add(
+            MarketQuote(
+                ticker="AAA",
+                current_price=Decimal("123"),
+                previous_close=Decimal("120"),
+                fetched_at=datetime.now(timezone.utc) - timedelta(days=2),
+            )
+        )
+        db.commit()
+
+        quote, warning = market_data.get_quote_with_stale_fallback(db, "AAA")
+
+    assert quote.current_price == Decimal("123.0000")
+    assert warning == "AAA quote refresh failed, so the latest cached price is being used."

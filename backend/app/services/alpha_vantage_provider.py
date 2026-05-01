@@ -64,10 +64,13 @@ def _request(function: str, cache_key: str, ttl_seconds: int, **params: str) -> 
 
     query = {"function": function, "apikey": _require_api_key(), **params}
     _respect_free_tier_burst_limit()
-    with httpx.Client(timeout=20) as client:
-        response = client.get(ALPHA_VANTAGE_URL, params=query)
-        response.raise_for_status()
-        data = response.json()
+    try:
+        with httpx.Client(timeout=20) as client:
+            response = client.get(ALPHA_VANTAGE_URL, params=query)
+            response.raise_for_status()
+            data = response.json()
+    except httpx.HTTPError as exc:
+        raise MarketDataError("Alpha Vantage request failed.", code="provider_unavailable") from exc
 
     if "Error Message" in data:
         raise _provider_error(data["Error Message"])

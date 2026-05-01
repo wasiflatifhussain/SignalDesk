@@ -20,6 +20,7 @@ def _short_market_data_error(exc: MarketDataError) -> str:
         "premium_required": "this profile needs a higher market-data plan.",
         "profile_unavailable": "profile details are not available for this ticker.",
         "quote_unavailable": "price is not available for this ticker.",
+        "provider_unavailable": "market data is temporarily unavailable.",
     }
     return labels.get(exc.code, str(exc))
 
@@ -53,16 +54,18 @@ def create_holding(
     )
 
     try:
-        quote = market_data.get_or_refresh_quote(db, payload.ticker)
+        quote, quote_message = market_data.get_quote_with_stale_fallback(db, payload.ticker)
+        market_data_messages = [quote_message] if quote_message else []
         try:
             market_data.get_or_refresh_company_profile(db, payload.ticker)
         except MarketDataError as exc:
-            market_data_message = (
-                f"Holding added. Some company details are missing because "
+            market_data_messages.append(
+                "Some company details are missing because "
                 f"{_short_market_data_error(exc)}"
             )
-        else:
-            market_data_message = None
+        market_data_message = (
+            f"Holding added. {' '.join(market_data_messages)}" if market_data_messages else None
+        )
     except MarketDataError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

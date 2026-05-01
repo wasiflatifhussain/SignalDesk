@@ -20,6 +20,7 @@ def _short_error(exc: MarketDataError) -> str:
         "profile_unavailable": "details are unavailable",
         "quote_unavailable": "price is unavailable",
         "history_unavailable": "history is unavailable",
+        "provider_unavailable": "provider is temporarily unavailable",
     }
     return labels.get(exc.code, str(exc))
 
@@ -45,7 +46,9 @@ def refresh_market_data(
     errors = []
     for holding in portfolio.holdings:
         try:
-            market_data.get_or_refresh_quote(db, holding.ticker)
+            _, warning = market_data.get_quote_with_stale_fallback(db, holding.ticker)
+            if warning:
+                errors.append(f"{holding.ticker} quote: stale cached price used")
         except MarketDataError as exc:
             errors.append(f"{holding.ticker} quote: {_short_error(exc)}")
         try:
@@ -70,7 +73,9 @@ def refresh_ticker(
 
     errors = []
     try:
-        market_data.get_or_refresh_quote(db, symbol)
+        _, warning = market_data.get_quote_with_stale_fallback(db, symbol)
+        if warning:
+            errors.append("quote: stale cached price used")
     except MarketDataError as exc:
         errors.append(f"quote: {_short_error(exc)}")
     try:
