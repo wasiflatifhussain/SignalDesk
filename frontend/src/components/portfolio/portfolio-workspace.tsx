@@ -295,7 +295,7 @@ export function PortfolioWorkspace() {
       if (nextPortfolio) {
         applyPortfolio(nextPortfolio);
         void loadRiskSnapshot();
-        toast.success("Sample portfolio added.");
+        toast.success("Demo holdings added to your portfolio.");
       }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to add sample holdings."));
@@ -434,7 +434,7 @@ export function PortfolioWorkspace() {
                 disabled={isSaving}
                 className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Add sample portfolio
+                Add demo holdings
               </button>
             )}
           </div>
@@ -509,7 +509,7 @@ export function PortfolioWorkspace() {
               Holdings table
             </p>
             <h2 className="mt-3 text-2xl font-semibold">
-              {portfolio?.name ?? "Demo Portfolio"}
+              {portfolio?.name ?? "Portfolio"}
             </h2>
           </div>
           <button

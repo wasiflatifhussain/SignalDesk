@@ -6,10 +6,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api.dependencies import get_current_user
 from app.db.session import Base, get_db
 from app.main import app
 from app.models import CompanyProfile, HistoricalPrice, Holding, MarketQuote, Portfolio
 from app.services import market_data
+from app.services.users import get_or_create_demo_user
 
 
 engine = create_engine(
@@ -30,12 +32,15 @@ client = TestClient(app)
 
 
 def setup_function() -> None:
+    app.dependency_overrides[get_db] = override_get_db
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 def _seed_portfolio(db: Session) -> None:
-    portfolio = Portfolio(name="Risk Test", base_currency="USD")
+    user = get_or_create_demo_user(db)
+    portfolio = Portfolio(user_id=user.id, name="Risk Test", base_currency="USD")
     db.add(portfolio)
     db.flush()
 
@@ -111,7 +116,8 @@ def test_risk_snapshot_endpoint_returns_deterministic_metrics(monkeypatch) -> No
 def test_risk_snapshot_endpoint_reports_limited_history(monkeypatch) -> None:
     monkeypatch.setattr(market_data, "get_or_refresh_historical_prices", lambda db, ticker: 0)
     with TestingSessionLocal() as db:
-        portfolio = Portfolio(name="Sparse", base_currency="USD")
+        user = get_or_create_demo_user(db)
+        portfolio = Portfolio(user_id=user.id, name="Sparse", base_currency="USD")
         db.add(portfolio)
         db.flush()
         db.add(

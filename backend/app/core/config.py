@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     alpha_vantage_min_seconds_between_requests: float = 1.1
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
+    demo_user_external_id: str = "demo-local-user"
+    demo_user_email: str = "demo@signaldeck.local"
+    demo_user_display_name: str = "Demo User"
+    default_portfolio_name: str = "Demo Portfolio"
+    auth_allow_demo_fallback: bool = False
+    auth_external_provider: str = "supabase"
+    supabase_project_url: str | None = None
+    supabase_jwt_issuer: str | None = None
+    supabase_jwt_audience: str = "authenticated"
     openrouter_api_key: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

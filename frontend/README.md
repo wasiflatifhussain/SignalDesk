@@ -97,3 +97,30 @@ The Portfolio page now renders a responsive deterministic risk snapshot from the
 * data coverage notes
 
 The section stacks on mobile and keeps the holdings table horizontally scrollable for smaller screens.
+
+## Phase 4 Supabase Auth
+
+The Portfolio page uses Supabase email/password auth.
+
+Set local frontend auth values in `frontend/.env.local`:
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+```
+
+When a user is signed in, API requests include the Supabase access token in the `Authorization`
+header so the FastAPI backend can load that user's portfolio.
+
+Frontend auth flow:
+
+```text
+User signs in with Supabase email/password
+-> Supabase stores the browser session
+-> API client asks the auth helper for the current access token
+-> API client sends Authorization: Bearer <access_token>
+-> backend verifies the JWT and loads that user's portfolio
+```
+
+The frontend does not rely on backend cookies for auth. It sends the Supabase JWT explicitly on each
+API request.
