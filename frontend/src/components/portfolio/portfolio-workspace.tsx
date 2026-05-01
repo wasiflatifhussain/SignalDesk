@@ -285,17 +285,36 @@ export function PortfolioWorkspace() {
     setIsSaving(true);
     try {
       let nextPortfolio = portfolio;
+      const added: string[] = [];
+      const skipped: string[] = [];
+      const failed: string[] = [];
       for (const holding of sampleHoldings) {
         if (
           nextPortfolio?.holdings.some((item) => item.ticker === holding.ticker)
-        )
+        ) {
+          skipped.push(holding.ticker);
           continue;
-        nextPortfolio = await createHolding(holding);
+        }
+
+        try {
+          nextPortfolio = await createHolding(holding);
+          added.push(holding.ticker);
+        } catch (err) {
+          failed.push(`${holding.ticker}: ${errorMessage(err, "market data unavailable")}`);
+        }
       }
       if (nextPortfolio) {
         applyPortfolio(nextPortfolio);
         void loadRiskSnapshot();
-        toast.success("Sample portfolio added.");
+      }
+      if (added.length > 0) {
+        toast.success(`Added demo holdings: ${added.join(", ")}.`);
+      }
+      if (skipped.length > 0 && added.length === 0 && failed.length === 0) {
+        toast.info("Demo holdings are already in your portfolio.");
+      }
+      if (failed.length > 0) {
+        toast.warning(`Some demo holdings could not be added. ${failed.join(" ")}`);
       }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to add sample holdings."));
@@ -434,7 +453,7 @@ export function PortfolioWorkspace() {
                 disabled={isSaving}
                 className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Add sample portfolio
+                Add demo holdings
               </button>
             )}
           </div>
@@ -509,7 +528,7 @@ export function PortfolioWorkspace() {
               Holdings table
             </p>
             <h2 className="mt-3 text-2xl font-semibold">
-              {portfolio?.name ?? "Demo Portfolio"}
+              {portfolio?.name ?? "Portfolio"}
             </h2>
           </div>
           <button

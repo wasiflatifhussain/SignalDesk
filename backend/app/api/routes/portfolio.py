@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_current_user
 from app.db.session import get_db
-from app.models import Holding, Portfolio
+from app.models import Holding, User
 from app.schemas import HoldingCreate, HoldingUpdate, PortfolioRead
 from app.services import market_data
 from app.services.alpha_vantage_provider import MarketDataError
-from app.services.portfolio_calculator import build_portfolio_response
+from app.services.portfolio_context import get_current_user_portfolio, portfolio_with_market_context
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
 
@@ -19,42 +20,27 @@ def _short_market_data_error(exc: MarketDataError) -> str:
         "premium_required": "this profile needs a higher market-data plan.",
         "profile_unavailable": "profile details are not available for this ticker.",
         "quote_unavailable": "price is not available for this ticker.",
+        "provider_unavailable": "market data is temporarily unavailable.",
     }
     return labels.get(exc.code, str(exc))
 
 
-def get_demo_portfolio(db: Session) -> Portfolio:
-    portfolio = db.scalar(
-        select(Portfolio).options(selectinload(Portfolio.holdings)).order_by(Portfolio.id).limit(1)
-    )
-    if portfolio is None:
-        portfolio = Portfolio(name="Demo Portfolio", base_currency="USD")
-        db.add(portfolio)
-        db.commit()
-        db.refresh(portfolio)
-    return portfolio
-
-
-def portfolio_with_market_context(
-    db: Session,
-    portfolio: Portfolio,
-    market_data_message: str | None = None,
-) -> dict:
-    tickers = [holding.ticker for holding in portfolio.holdings]
-    quotes = market_data.get_quotes(db, tickers)
-    profiles = market_data.get_profiles(db, tickers)
-    return build_portfolio_response(portfolio, quotes, profiles, market_data_message)
-
-
 @router.get("/portfolio", response_model=PortfolioRead)
-def read_portfolio(db: Session = Depends(get_db)) -> dict:
-    portfolio = get_demo_portfolio(db)
+def read_portfolio(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio)
 
 
 @router.post("/holdings", response_model=PortfolioRead, status_code=status.HTTP_201_CREATED)
-def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)) -> dict:
-    portfolio = get_demo_portfolio(db)
+def create_holding(
+    payload: HoldingCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    portfolio = get_current_user_portfolio(db, current_user)
     existing = db.scalar(
         select(Holding).where(
             Holding.portfolio_id == portfolio.id,
@@ -68,16 +54,18 @@ def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)) -> dic
     )
 
     try:
-        quote = market_data.get_or_refresh_quote(db, payload.ticker)
+        quote, quote_message = market_data.get_quote_with_stale_fallback(db, payload.ticker)
+        market_data_messages = [quote_message] if quote_message else []
         try:
             market_data.get_or_refresh_company_profile(db, payload.ticker)
         except MarketDataError as exc:
-            market_data_message = (
-                f"Holding added. Some company details are missing because "
+            market_data_messages.append(
+                "Some company details are missing because "
                 f"{_short_market_data_error(exc)}"
             )
-        else:
-            market_data_message = None
+        market_data_message = (
+            f"Holding added. {' '.join(market_data_messages)}" if market_data_messages else None
+        )
     except MarketDataError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -97,7 +85,7 @@ def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)) -> dic
     db.add(holding)
     db.commit()
 
-    portfolio = get_demo_portfolio(db)
+    portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio, market_data_message)
 
 
@@ -106,8 +94,9 @@ def update_holding(
     holding_id: int,
     payload: HoldingUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> dict:
-    portfolio = get_demo_portfolio(db)
+    portfolio = get_current_user_portfolio(db, current_user)
     holding = db.scalar(
         select(Holding).where(Holding.id == holding_id, Holding.portfolio_id == portfolio.id)
     )
@@ -120,13 +109,17 @@ def update_holding(
 
     db.commit()
 
-    portfolio = get_demo_portfolio(db)
+    portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio)
 
 
 @router.delete("/holdings/{holding_id}", response_model=PortfolioRead)
-def delete_holding(holding_id: int, db: Session = Depends(get_db)) -> dict:
-    portfolio = get_demo_portfolio(db)
+def delete_holding(
+    holding_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    portfolio = get_current_user_portfolio(db, current_user)
     holding = db.scalar(
         select(Holding).where(Holding.id == holding_id, Holding.portfolio_id == portfolio.id)
     )
@@ -136,5 +129,5 @@ def delete_holding(holding_id: int, db: Session = Depends(get_db)) -> dict:
     db.delete(holding)
     db.commit()
 
-    portfolio = get_demo_portfolio(db)
+    portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio)

@@ -179,6 +179,31 @@ def _holding_recent_returns(
     return sorted(rows, key=lambda row: row["weight"], reverse=True)
 
 
+def _history_coverage(
+    market_values: dict[str, Decimal],
+    historical_prices: dict[str, list[tuple[date, Decimal]]],
+    total_value: Decimal,
+) -> tuple[Decimal, list[str], list[str]]:
+    if total_value <= 0:
+        return Decimal("0"), [], []
+
+    usable_tickers = []
+    limited_tickers = []
+    covered_value = Decimal("0")
+    for ticker, market_value in market_values.items():
+        if len(historical_prices.get(ticker, [])) >= 2:
+            usable_tickers.append(ticker)
+            covered_value += market_value
+        else:
+            limited_tickers.append(ticker)
+
+    return covered_value / total_value, sorted(usable_tickers), sorted(limited_tickers)
+
+
+def _pct(value: Decimal) -> str:
+    return f"{(value * Decimal('100')).quantize(Decimal('1'))}%"
+
+
 def build_risk_snapshot(
     db: Session,
     portfolio: Portfolio,
@@ -208,15 +233,40 @@ def build_risk_snapshot(
     top_three_weight = sum(weights[:3], Decimal("0"))
 
     historical_prices = _historical_rows_by_ticker(db, tickers, start_date)
-    for ticker in tickers:
-        if len(historical_prices.get(ticker, [])) < 2:
-            data_warnings.append(f"{ticker} has limited price history for risk calculations.")
+    history_coverage, _, limited_history_tickers = _history_coverage(
+        market_values,
+        historical_prices,
+        total_value,
+    )
+    if limited_history_tickers:
+        tickers_text = ", ".join(limited_history_tickers)
+        data_warnings.append(
+            f"Price history is incomplete for {tickers_text}; historical risk metrics may exclude "
+            "those holdings."
+        )
 
     quantities = {holding.ticker: holding.quantity for holding in portfolio.holdings}
-    value_series = build_portfolio_value_series(quantities, historical_prices)
-    series_values = [value for _, value in value_series]
-    volatility = annualized_volatility(series_values)
-    drawdown = maximum_drawdown(series_values)
+    minimum_coverage = Decimal(str(settings.risk_history_min_coverage))
+    if history_coverage >= minimum_coverage:
+        usable_history = {
+            ticker: rows for ticker, rows in historical_prices.items() if len(rows) >= 2
+        }
+        value_series = build_portfolio_value_series(quantities, usable_history)
+        series_values = [value for _, value in value_series]
+        volatility = annualized_volatility(series_values)
+        drawdown = maximum_drawdown(series_values)
+        if limited_history_tickers:
+            data_warnings.append(
+                f"Historical risk coverage is {_pct(history_coverage)} of portfolio value; "
+                "volatility and drawdown are partial estimates."
+            )
+    else:
+        volatility = None
+        drawdown = None
+        data_warnings.append(
+            f"Volatility and drawdown are unavailable because only {_pct(history_coverage)} of "
+            f"portfolio value has usable price history; at least {_pct(minimum_coverage)} is required."
+        )
 
     holding_risk = _holding_recent_returns(market_values, historical_prices)
     holdings_with_returns = [row for row in holding_risk if row["recent_return"] is not None]

@@ -198,3 +198,82 @@ The endpoint returns:
 * data coverage warnings when historical prices are incomplete
 
 Historical prices are refreshed through the DB-backed market data layer only when stale or missing.
+Volatility and drawdown are coverage-aware: by default at least 80% of portfolio value must have
+usable historical prices, configured by `RISK_HISTORY_MIN_COVERAGE`. If coverage is lower, those
+history-based metrics return `unavailable` with a warning instead of showing a partial portfolio
+estimate as if it were complete.
+
+Quote refreshes use cached data conservatively. If a quote exists but is stale and the provider
+refresh fails, the API can continue using the latest cached quote and returns a warning. If no quote
+exists for a ticker, adding that holding still fails because the portfolio cannot be valued.
+
+## Phase 4A User Ownership Foundation
+
+Phase 4A adds portfolio ownership before reports and copilot conversations are built.
+
+Current behavior:
+
+* `users` stores local app users.
+* `portfolios.user_id` ties each portfolio to an owner.
+* Portfolio, market refresh, and risk routes load the current user's portfolio.
+* `get_current_user()` verifies Supabase bearer tokens when the frontend sends one.
+* If no bearer token is sent, API requests return `401 Authentication is required.`
+* For local smoke tests only, setting `AUTH_ALLOW_DEMO_FALLBACK=true` makes `get_current_user()` return a configurable seeded demo user.
+* Market data tables remain global/shared across users.
+
+Supabase backend settings:
+
+```text
+AUTH_ALLOW_DEMO_FALLBACK=false
+AUTH_EXTERNAL_PROVIDER=supabase
+SUPABASE_PROJECT_URL=https://your-project-ref.supabase.co
+SUPABASE_JWT_ISSUER=https://your-project-ref.supabase.co/auth/v1
+SUPABASE_JWT_AUDIENCE=authenticated
+```
+
+Optional local demo fallback settings:
+
+```text
+AUTH_ALLOW_DEMO_FALLBACK=true
+DEMO_USER_EXTERNAL_ID=demo-local-user
+DEMO_USER_EMAIL=demo@signaldeck.local
+DEMO_USER_DISPLAY_NAME=Demo User
+DEFAULT_PORTFOLIO_NAME=Demo Portfolio
+```
+
+When demo fallback is enabled, existing local databases are attached to the demo user during dev
+initialization so you do not need to reset Postgres for smoke tests.
+
+When a Supabase user signs in, the frontend sends the access token as:
+
+```text
+Authorization: Bearer <supabase_access_token>
+```
+
+The backend verifies that JWT against the Supabase JWKS endpoint and maps the `sub` claim to a local
+`users.external_id` value in the form `<AUTH_EXTERNAL_PROVIDER>:<sub>`, which defaults to
+`supabase:<sub>`.
+
+Auth flow:
+
+```text
+Supabase email/password sign-in
+-> Supabase returns a browser session with an access-token JWT
+-> frontend reads the current Supabase session
+-> frontend sends Authorization: Bearer <jwt> on API requests
+-> FastAPI verifies the JWT signature, issuer, audience, expiry, and subject
+-> FastAPI maps JWT sub to users.external_id = <AUTH_EXTERNAL_PROVIDER>:<sub>
+-> portfolio queries use portfolios.user_id == current_user.id
+```
+
+The FastAPI backend does not read auth cookies. It trusts only a verified bearer JWT. Supabase may
+manage the browser session internally, but backend authorization is based on the `Authorization`
+header.
+
+Before public deployment, keep:
+
+```text
+AUTH_ALLOW_DEMO_FALLBACK=false
+```
+
+That keeps unauthenticated API requests on the real-auth path.

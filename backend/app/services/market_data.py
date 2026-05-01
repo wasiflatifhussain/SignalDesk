@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import CompanyProfile, HistoricalPrice, MarketQuote
 from app.services import alpha_vantage_provider as alpha
+from app.services.alpha_vantage_provider import MarketDataError
 
 QUOTE_MAX_AGE = timedelta(hours=24)
 PROFILE_MAX_AGE = timedelta(days=90)
@@ -53,6 +54,23 @@ def get_or_refresh_quote(db: Session, ticker: str) -> MarketQuote:
     if quote is not None and not _is_stale(quote.fetched_at, QUOTE_MAX_AGE):
         return quote
     return refresh_quote(db, symbol)
+
+
+def get_quote_with_stale_fallback(db: Session, ticker: str) -> tuple[MarketQuote, str | None]:
+    symbol = ticker.upper()
+    quote = db.scalar(select(MarketQuote).where(MarketQuote.ticker == symbol))
+    if quote is not None and not _is_stale(quote.fetched_at, QUOTE_MAX_AGE):
+        return quote, None
+
+    try:
+        return refresh_quote(db, symbol), None
+    except MarketDataError:
+        if quote is None:
+            raise
+        return (
+            quote,
+            f"{symbol} quote refresh failed, so the latest cached price is being used.",
+        )
 
 
 def refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
