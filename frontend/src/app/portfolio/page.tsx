@@ -1,22 +1,11 @@
-import Link from "next/link";
-
-import { AuthGate, AuthStatus } from "@/components/auth";
+import { AppNav } from "@/components/app-nav";
+import { AuthGate } from "@/components/auth";
 import { PortfolioWorkspace } from "@/components/portfolio/portfolio-workspace";
 
 export default function PortfolioPage() {
   return (
     <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
-      <nav className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <Link href="/" className="font-mono text-sm font-semibold uppercase tracking-[0.28em]">
-          SignalDesk
-        </Link>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Link href="/reports" className="inline-flex justify-center rounded-full border border-line px-4 py-2 text-sm text-muted hover:border-accent">
-            Reports
-          </Link>
-          <AuthStatus />
-        </div>
-      </nav>
+      <AppNav active="portfolio" />
 
       <section className="py-8 sm:py-10">
         <p className="font-mono text-xs font-semibold uppercase tracking-[0.3em] text-accent-dark">

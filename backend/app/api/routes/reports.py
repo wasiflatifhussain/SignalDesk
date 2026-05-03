@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.dependencies import get_current_user
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import Portfolio, Report, User
 from app.schemas import ReportListItemRead, ReportRead, ReportRunRead
@@ -73,12 +74,13 @@ def list_reports(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[dict]:
+    settings = get_settings()
     rows = db.execute(
         select(Report, Portfolio)
         .join(Portfolio, Report.portfolio_id == Portfolio.id)
         .where(Portfolio.user_id == current_user.id)
         .order_by(Report.created_at.desc(), Report.id.desc())
-        .limit(50)
+        .limit(settings.reports_list_limit)
     ).all()
     return [_report_list_item(report, portfolio) for report, portfolio in rows]
 

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     news_min_articles_per_ticker: int = 3
     report_news_max_per_ticker: int = 3
     report_news_ranked_limit: int = 50
+    reports_list_limit: int = 50
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
     risk_history_min_coverage: float = 0.8

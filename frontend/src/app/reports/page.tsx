@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { AuthGate, AuthStatus } from "@/components/auth";
+import { AppNav } from "@/components/app-nav";
+import { AuthGate } from "@/components/auth";
 import { listReports, ReportListItem } from "@/lib/api";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
@@ -182,20 +183,7 @@ function ReportsList() {
 export default function ReportsPage() {
   return (
     <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
-      <nav className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <Link href="/" className="font-mono text-xs font-semibold uppercase sm:text-sm">
-          SignalDesk
-        </Link>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Link href="/portfolio" className="inline-flex justify-center rounded-full border border-line px-4 py-2 text-sm text-muted hover:border-accent">
-            Portfolio
-          </Link>
-          <Link href="/reports" className="inline-flex justify-center rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent-dark">
-            Reports
-          </Link>
-          <AuthStatus />
-        </div>
-      </nav>
+      <AppNav active="reports" />
 
       <section className="py-8 sm:py-10">
         <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
