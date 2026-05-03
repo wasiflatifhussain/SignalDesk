@@ -238,7 +238,7 @@ AUTH_ALLOW_DEMO_FALLBACK=true
 DEMO_USER_EXTERNAL_ID=demo-local-user
 DEMO_USER_EMAIL=demo@signaldeck.local
 DEMO_USER_DISPLAY_NAME=Demo User
-DEFAULT_PORTFOLIO_NAME=Demo Portfolio
+DEFAULT_PORTFOLIO_NAME=Primary Portfolio
 ```
 
 When demo fallback is enabled, existing local databases are attached to the demo user during dev
@@ -277,3 +277,47 @@ AUTH_ALLOW_DEMO_FALLBACK=false
 ```
 
 That keeps unauthenticated API requests on the real-auth path.
+
+## Phase 5 Report Data Pipeline
+
+Reports are deterministic before AI generation is added.
+
+```text
+POST /api/reports/run
+GET /api/reports/{report_id}
+```
+
+`POST /api/reports/run` loads the current user's portfolio, computes the existing risk snapshot,
+fetches Alpha Vantage `NEWS_SENTIMENT` per top-weighted holding, ranks news by relevance,
+sentiment, recency, and holding weight, then stores a structured `report_json` record.
+
+News fetch settings:
+
+```text
+REPORT_NEWS_MAX_TICKERS=5
+NEWS_FETCH_LIMIT_PER_TICKER=50
+NEWS_MAX_AGE_DAYS=10
+NEWS_MIN_ARTICLES_PER_TICKER=3
+REPORT_NEWS_MAX_PER_TICKER=3
+REPORT_NEWS_RANKED_LIMIT=50
+REPORTS_LIST_LIMIT=50
+ALPHA_VANTAGE_NEWS_TTL_SECONDS=1800
+```
+
+The news pipeline queries one ticker at a time because Alpha Vantage treats comma-separated tickers
+as a simultaneous-match filter. Articles are cached globally in `news_articles` and
+`news_article_tickers`, reused across portfolios until they are stale, then deduplicated by URL
+before report-time ranking. The saved report preserves ticker sentiment score, sentiment label,
+relevance score, holding weight, deterministic sentiment exposure, and a news risk score so
+Phase 6 can explain the evidence without refetching it.
+
+The saved report includes:
+
+* report header and portfolio summary
+* ranked deterministic risk drivers
+* Alpha Vantage news impact cards
+* holding-level notes
+* data coverage warnings
+* a Phase 6 client-briefing placeholder
+
+Report access is user-scoped through `portfolios.user_id`. A user cannot load another user's report.

@@ -300,6 +300,7 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 
 * OpenRouter client.
 * Structured report generation prompt.
+* Use saved Phase 5 sentiment, relevance, holding weight, sentiment exposure, and news risk scores as evidence.
 * Pydantic output validation.
 * Retry/repair on invalid JSON.
 * Safe fallback when AI generation fails.
@@ -307,8 +308,8 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 ## AI-Generated Sections
 
 * Executive summary.
-* Risk driver explanations.
-* News impact explanations.
+* Risk driver explanations grounded in deterministic risk drivers and sentiment-aware news evidence.
+* News impact explanations using ticker sentiment, relevance, holding weight, sentiment exposure, and source links.
 * Holding-level analyst notes.
 * Client briefing.
 * Suggested questions.
@@ -318,7 +319,8 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 * Build `openrouter_client.py`.
 * Build `report_generator.py`.
 * Build `report_validator.py`.
-* Create structured report generation prompt.
+* Create structured report generation prompt that treats saved report JSON as the source of truth.
+* Include Phase 5 sentiment fields in the prompt: ticker sentiment score/label, relevance score, holding weight, sentiment exposure, negative sentiment exposure, and news risk score.
 * Validate AI response with Pydantic.
 * Retry once with a repair prompt if output is invalid.
 * Store AI-generated report JSON in PostgreSQL.
@@ -340,6 +342,7 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 * Report is generated as structured JSON.
 * UI renders all AI-generated report sections.
 * Report is portfolio-aware and evidence-backed.
+* AI explanations explicitly connect news sentiment to portfolio exposure when sentiment evidence is available.
 * AI output avoids unsupported claims and direct investment advice.
 
 ---
