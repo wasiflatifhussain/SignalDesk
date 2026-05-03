@@ -81,6 +81,125 @@ export type RiskSnapshot = {
   data_warnings: string[];
 };
 
+export type ReportSource = {
+  id: number;
+  source_type: string;
+  ticker: string | null;
+  title: string | null;
+  url: string | null;
+  provider: string;
+  published_at: string | null;
+  metadata_json: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type ReportJson = {
+  schema_version: string;
+  generated_at: string;
+  portfolio: {
+    id: number;
+    name: string;
+    base_currency: string;
+    summary: PortfolioSummary;
+  };
+  risk: {
+    overall_label: string;
+    drivers: Array<{
+      key: string;
+      title: string;
+      value: number | null;
+      label: string;
+      description: string;
+      severity: number;
+    }>;
+    sector_exposure: SectorExposure[];
+    data_warnings: string[];
+  };
+  news_fetch: {
+    strategy: string;
+    requested_tickers: string[];
+    fetch_limit_per_ticker?: number;
+    max_age_days?: number;
+    min_articles_per_ticker?: number;
+    max_per_ticker?: number;
+    per_ticker_limit?: number;
+    ranked_limit: number;
+  };
+  news_impacts: Array<{
+    ticker: string;
+    title: string;
+    url: string | null;
+    source: string;
+    published_at: string | null;
+    summary: string | null;
+    sentiment_label: string;
+    sentiment_score: number;
+    sentiment_exposure: number;
+    relevance_score: number;
+    portfolio_relevance_score: number;
+    news_sentiment_exposure: number;
+    negative_sentiment_exposure: number;
+    news_risk_score: number;
+    holding_weight: number;
+    matched_tickers: Array<{
+      ticker: string;
+      relevance_score: number;
+      sentiment_score: number;
+      sentiment_label: string;
+      holding_weight: number;
+      sentiment_exposure: number;
+    }>;
+  }>;
+  holding_notes: Array<{
+    ticker: string;
+    company_name: string | null;
+    sector: string | null;
+    market_value: number;
+    weight: number;
+    recent_return: number | null;
+    note: string;
+  }>;
+  client_briefing: string;
+  suggested_questions: string[];
+};
+
+export type Report = {
+  id: number;
+  portfolio_id: number;
+  status: "pending" | "running" | "completed" | "failed";
+  generated_at: string | null;
+  market_data_provider: string;
+  ai_provider: string | null;
+  ai_model: string | null;
+  report_json: ReportJson | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  sources: ReportSource[];
+};
+
+export type ReportRunResponse = {
+  report_id: number;
+  status: Report["status"];
+};
+
+export type ReportListItem = {
+  id: number;
+  portfolio_id: number;
+  portfolio_name: string;
+  status: Report["status"];
+  generated_at: string | null;
+  created_at: string;
+  updated_at: string;
+  market_data_provider: string;
+  ai_provider: string | null;
+  ai_model: string | null;
+  overall_risk_label: string | null;
+  portfolio_value: number | null;
+  news_count: number;
+  error_message: string | null;
+};
+
 export type HoldingPayload = {
   ticker: string;
   quantity: number;
@@ -156,4 +275,18 @@ export function refreshMarketData(): Promise<Portfolio> {
   return request<Portfolio>("/api/market/refresh", {
     method: "POST",
   });
+}
+
+export function runReport(): Promise<ReportRunResponse> {
+  return request<ReportRunResponse>("/api/reports/run", {
+    method: "POST",
+  });
+}
+
+export function listReports(): Promise<ReportListItem[]> {
+  return request<ReportListItem[]>("/api/reports", { cache: "no-store" });
+}
+
+export function getReport(reportId: string): Promise<Report> {
+  return request<Report>(`/api/reports/${reportId}`, { cache: "no-store" });
 }

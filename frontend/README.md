@@ -124,3 +124,22 @@ User signs in with Supabase email/password
 
 The frontend does not rely on backend cookies for auth. It sends the Supabase JWT explicitly on each
 API request.
+
+## Phase 5 Reports
+
+The Portfolio page can run a deterministic risk analysis report. The flow calls:
+
+```text
+POST /api/reports/run
+```
+
+After creation, the app navigates to:
+
+```text
+/reports/{reportId}
+```
+
+The report page renders saved structured JSON: report header, top risk drivers, news impact cards,
+holding-level notes, data warnings, and a client briefing placeholder for the Phase 6 AI pass.
+News cards include deterministic portfolio relevance, sentiment exposure, and news risk scores from
+the saved report JSON.

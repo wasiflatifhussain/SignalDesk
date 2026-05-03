@@ -1,30 +1,380 @@
+"use client";
+
 import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import type { FocusEvent, MouseEvent, ReactNode } from "react";
+import { toast } from "sonner";
 
-type ReportPageProps = {
-  params: Promise<{
-    reportId: string;
-  }>;
-};
+import { AuthStatus, useAuth } from "@/components/auth";
+import { getReport, Report } from "@/lib/api";
 
-export default async function ReportPage({ params }: ReportPageProps) {
-  const { reportId } = await params;
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+function formatCurrency(value: number): string {
+  return currencyFormatter.format(value);
+}
+
+function formatPercent(value: number | null): string {
+  if (value === null) return "Unavailable";
+  return `${(value * 100).toFixed(2)}%`;
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return "Not generated";
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function formatScore(value: number | null | undefined): string {
+  return typeof value === "number" ? value.toFixed(3) : "n/a";
+}
+
+function labelClass(label: string): string {
+  if (label === "high") return "border-red-200 bg-red-50 text-red-800";
+  if (label === "elevated") return "border-amber-200 bg-amber-50 text-amber-800";
+  if (label === "moderate") return "border-yellow-200 bg-yellow-50 text-yellow-800";
+  if (label === "low") return "border-teal-200 bg-teal-50 text-teal-800";
+  return "border-line bg-stone-100 text-muted";
+}
+
+type TooltipState = {
+  text: string;
+  x: number;
+  y: number;
+} | null;
+
+export default function ReportPage() {
+  const params = useParams<{ reportId: string }>();
+  const reportId = params.reportId;
+  const { isAuthLoading, session } = useAuth();
+  const [report, setReport] = useState<Report | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [newsImpactView, setNewsImpactView] = useState<"top10" | "all">("top10");
+  const [tooltip, setTooltip] = useState<TooltipState>(null);
+
+  useEffect(() => {
+    if (isAuthLoading || !session) return;
+
+    let active = true;
+    async function loadReport() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const nextReport = await getReport(reportId);
+        if (!active) return;
+        setReport(nextReport);
+      } catch (err) {
+        if (!active) return;
+        const message = err instanceof Error ? err.message : "Unable to load report.";
+        setError(message);
+        toast.error(message);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+
+    void loadReport();
+    return () => {
+      active = false;
+    };
+  }, [isAuthLoading, reportId, session]);
+
+  const data = report?.report_json;
+  const sortedDrivers = useMemo(
+    () => [...(data?.risk.drivers ?? [])].sort((a, b) => b.severity - a.severity),
+    [data],
+  );
+  const visibleNewsImpacts = useMemo(() => {
+    const impacts = data?.news_impacts ?? [];
+    return newsImpactView === "top10" ? impacts.slice(0, 10) : impacts;
+  }, [data, newsImpactView]);
+  function metricTooltipProps(text: string) {
+    return {
+      onMouseEnter: (event: MouseEvent<HTMLElement>) =>
+        setTooltip({ text, x: event.clientX, y: event.clientY }),
+      onMouseMove: (event: MouseEvent<HTMLElement>) =>
+        setTooltip({ text, x: event.clientX, y: event.clientY }),
+      onMouseLeave: () => setTooltip(null),
+      onFocus: (event: FocusEvent<HTMLElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        setTooltip({ text, x: rect.left + rect.width / 2, y: rect.top });
+      },
+      onBlur: () => setTooltip(null),
+    };
+  }
+
+  function MetricTerm({
+    children,
+    tooltip: tooltipText,
+  }: {
+    children: ReactNode;
+    tooltip: string;
+  }) {
+    return (
+      <button
+        type="button"
+        className="inline text-left font-semibold text-accent-dark underline decoration-accent/35 underline-offset-4 hover:text-accent"
+        {...metricTooltipProps(tooltipText)}
+      >
+        {children}
+      </button>
+    );
+  }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-10 sm:py-8">
-      <Link href="/" className="font-mono text-sm font-semibold uppercase tracking-[0.28em] text-accent-dark">
-        SignalDesk
-      </Link>
-      <section className="mt-8 rounded-[2rem] border border-line bg-card/85 p-5 shadow-xl shadow-stone-900/10 sm:mt-12 sm:p-8">
-        <p className="font-mono text-xs font-semibold uppercase tracking-[0.28em] text-muted">
-          Phase 4 target
-        </p>
-        <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Risk Analysis Report</h1>
-        <p className="mt-4 max-w-2xl text-lg leading-8 text-muted">
-          Report shell for <span className="break-all font-mono text-foreground">{reportId}</span>. This
-          page will render structured risk drivers, news impact analysis, AI briefing sections,
-          and the report-grounded copilot.
-        </p>
-      </section>
+    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
+      <nav className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <Link href="/" className="font-mono text-xs font-semibold uppercase sm:text-sm">
+          SignalDesk
+        </Link>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Link href="/portfolio" className="inline-flex justify-center rounded-full border border-line px-4 py-2 text-sm text-muted hover:border-accent">
+            Portfolio
+          </Link>
+          <Link href="/reports" className="inline-flex justify-center rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent-dark">
+            Reports
+          </Link>
+          <AuthStatus />
+        </div>
+      </nav>
+
+      {!isAuthLoading && !session ? (
+        <section className="mt-8 rounded-[1.5rem] border border-line bg-card/90 p-6 text-muted">
+          Sign in to view this report.
+        </section>
+      ) : isLoading ? (
+        <section className="py-12 text-muted">Loading report...</section>
+      ) : error ? (
+        <section className="mt-8 rounded-[1.5rem] border border-red-200 bg-red-50 p-6 text-red-900">
+          {error}
+        </section>
+      ) : !report || !data ? (
+        <section className="py-12 text-muted">Report data is unavailable.</section>
+      ) : (
+        <div className="space-y-6 py-6 sm:space-y-8 sm:py-8">
+          <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+            <div className="min-w-0">
+              <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
+                Phase 5 Report
+              </p>
+              <h1 className="mt-4 max-w-4xl break-words text-3xl font-semibold sm:text-5xl">
+                Risk Analysis Report
+              </h1>
+              <p className="mt-4 max-w-3xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
+                Report generated {formatDate(report.generated_at)} from holdings, risk metrics,
+                company metadata, and ranked Alpha Vantage news.
+              </p>
+            </div>
+            <aside className="min-w-0 rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+              <dl className="space-y-3 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="text-muted">Status</dt>
+                  <dd className="font-semibold capitalize">{report.status}</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="text-muted">Generated</dt>
+                  <dd className="text-right font-semibold">{formatDate(report.generated_at)}</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="text-muted">Portfolio Value</dt>
+                  <dd className="text-right font-semibold">
+                    {formatCurrency(data.portfolio.summary.total_value)}
+                  </dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="text-muted">Overall Risk</dt>
+                  <dd className={`rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${labelClass(data.risk.overall_label)}`}>
+                    {data.risk.overall_label}
+                  </dd>
+                </div>
+              </dl>
+            </aside>
+          </section>
+
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {sortedDrivers.map((driver) => (
+              <article key={driver.key} className="min-w-0 rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 break-words text-sm font-semibold text-muted">{driver.title}</h2>
+                  <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${labelClass(driver.label)}`}>
+                    {driver.label}
+                  </span>
+                </div>
+                <p className="mt-3 text-2xl font-semibold">
+                  {formatPercent(driver.value)}
+                </p>
+                <p className="mt-3 text-xs leading-5 text-muted">{driver.description}</p>
+              </article>
+            ))}
+          </section>
+
+          {data.risk.data_warnings.length > 0 ? (
+            <section className="rounded-[1.25rem] border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
+              <h2 className="font-semibold">Data Notes</h2>
+              <p className="mt-2">{data.risk.data_warnings.join(" ")}</p>
+            </section>
+          ) : null}
+
+          <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+            <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="text-2xl font-semibold">News Impact</h2>
+                  <p className="mt-1 text-xs text-muted">
+                    Showing {visibleNewsImpacts.length} of {data.news_impacts.length} ranked items.
+                  </p>
+                </div>
+                <div className="grid w-full grid-cols-2 rounded-full border border-line bg-background/70 p-1 text-xs font-semibold sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setNewsImpactView("top10")}
+                    className={`rounded-full px-3 py-1.5 transition ${
+                      newsImpactView === "top10"
+                        ? "bg-accent text-white"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    Top 10
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewsImpactView("all")}
+                    className={`rounded-full px-3 py-1.5 transition ${
+                      newsImpactView === "all"
+                        ? "bg-accent text-white"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    All
+                  </button>
+                </div>
+              </div>
+              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+                <div className="grid gap-4">
+                {data.news_impacts.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    No ranked portfolio news was available for this report.
+                  </p>
+                ) : (
+                  visibleNewsImpacts.map((item, index) => (
+                    <article
+                      key={`${item.ticker}-${item.url ?? item.title}-${index}`}
+                      className="border-t border-line pt-4 first:border-t-0 first:pt-0"
+                    >
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-semibold text-accent-dark">
+                          {item.ticker} / {item.sentiment_label}
+                        </p>
+                          <h3 className="mt-1 break-words font-semibold">{item.title}</h3>
+                        </div>
+                      <span className="shrink-0 text-sm text-muted">
+                        <MetricTerm
+                          tooltip="The holding's share of your total portfolio value. Larger weights make matching news more important to this report."
+                        >
+                          Weight {formatPercent(item.holding_weight)}
+                        </MetricTerm>
+                      </span>
+                    </div>
+                      <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-3">
+                        <span>
+                          <MetricTerm
+                            tooltip="A portfolio-weighted relevance score based on Alpha Vantage ticker relevance and your holding weight."
+                          >
+                            Relevance {formatScore(item.portfolio_relevance_score ?? item.relevance_score)}
+                          </MetricTerm>
+                        </span>
+                        <span>
+                          <MetricTerm
+                            tooltip="Ticker sentiment score multiplied by article relevance and holding weight. Negative values mean bearish exposure."
+                          >
+                            Sentiment exposure {formatScore(item.news_sentiment_exposure)}
+                          </MetricTerm>
+                        </span>
+                        <span>
+                          <MetricTerm
+                            tooltip="A deterministic score combining portfolio relevance, negative sentiment exposure, and recency."
+                          >
+                            Risk score {formatScore(item.news_risk_score)}
+                          </MetricTerm>
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-muted">
+                        {item.summary ?? "No summary available."}
+                      </p>
+                      {item.url ? (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-block rounded-full border border-accent/30 bg-teal-50 px-3 py-1.5 text-sm font-semibold text-accent-dark underline decoration-accent/40 underline-offset-4 hover:border-accent hover:bg-teal-100"
+                        >
+                          Open source
+                        </a>
+                      ) : null}
+                    </article>
+                  ))
+                )}
+                </div>
+              </div>
+            </div>
+
+            <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+              <h2 className="text-2xl font-semibold">Holding Notes</h2>
+              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+                <div className="grid gap-4">
+                  {data.holding_notes.map((holding) => (
+                    <article key={holding.ticker} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <h3 className="font-mono text-lg font-semibold">{holding.ticker}</h3>
+                        <span className="text-sm text-muted">{formatPercent(holding.weight)}</span>
+                      </div>
+                      <p className="mt-1 break-words text-sm text-muted">
+                        {holding.company_name ?? "Company name unavailable"} / {holding.sector ?? "Unclassified"}
+                      </p>
+                      <p className="mt-2 text-sm leading-6">{holding.note}</p>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="min-w-0 rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+            <h2 className="text-2xl font-semibold">Client Briefing</h2>
+            <p className="mt-3 max-w-4xl text-sm leading-6 text-muted">{data.client_briefing}</p>
+            <p className="mt-3 break-words text-xs leading-5 text-muted">
+              News fetched per top-weighted holding: {data.news_fetch?.requested_tickers?.join(", ") || "not recorded for this report"}.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {data.suggested_questions.map((question) => (
+                <span key={question} className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted">
+                  {question}
+                </span>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+      {tooltip ? (
+        <div
+          className="pointer-events-none fixed z-50 max-w-64 rounded-lg bg-foreground px-3 py-2 text-xs font-medium leading-5 text-card shadow-xl shadow-stone-900/20"
+          style={{
+            left: Math.min(tooltip.x + 14, window.innerWidth - 280),
+            top: Math.max(12, tooltip.y + 14),
+          }}
+        >
+          {tooltip.text}
+        </div>
+      ) : null}
     </main>
   );
 }

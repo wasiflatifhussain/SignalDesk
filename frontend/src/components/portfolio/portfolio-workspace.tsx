@@ -19,10 +19,12 @@ import {
   HoldingPayload,
   Portfolio,
   refreshMarketData,
+  runReport,
   RiskMetric,
   RiskSnapshot,
   updateHolding,
 } from "@/lib/api";
+import { useRouter } from "next/navigation";
 
 const emptyForm: HoldingPayload = {
   ticker: "",
@@ -154,6 +156,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 export function PortfolioWorkspace() {
+  const router = useRouter();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [form, setForm] = useState<HoldingPayload>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -162,6 +165,7 @@ export function PortfolioWorkspace() {
   const [isRiskLoading, setIsRiskLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRunningReport, setIsRunningReport] = useState(false);
 
   const sortedHoldings = useMemo(
     () =>
@@ -338,6 +342,19 @@ export function PortfolioWorkspace() {
       toast.error(errorMessage(err, "Unable to refresh market data."));
     } finally {
       setIsRefreshing(false);
+    }
+  }
+
+  async function runPortfolioReport() {
+    setIsRunningReport(true);
+    try {
+      const result = await runReport();
+      toast.success("Risk analysis report created.");
+      router.push(`/reports/${result.report_id}`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to run report."));
+    } finally {
+      setIsRunningReport(false);
     }
   }
 
@@ -533,11 +550,11 @@ export function PortfolioWorkspace() {
           </div>
           <button
             type="button"
-            disabled={(portfolio?.holdings.length ?? 0) === 0}
-            className="rounded-full bg-stone-900 px-5 py-3 text-center font-semibold text-white opacity-50 sm:w-auto"
-            title="Reports begin in Phase 4"
+            onClick={() => void runPortfolioReport()}
+            disabled={(portfolio?.holdings.length ?? 0) === 0 || isRunningReport}
+            className="rounded-full bg-stone-900 px-5 py-3 text-center font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            Run Portfolio Risk Analysis
+            {isRunningReport ? "Creating Report..." : "Run Portfolio Risk Analysis"}
           </button>
         </div>
 

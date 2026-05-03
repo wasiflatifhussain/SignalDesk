@@ -1,4 +1,6 @@
 from datetime import date
+from datetime import datetime
+from datetime import timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -11,9 +13,6 @@ from app.services.rate_limiter import wait_for_rate_limit_slot
 settings = get_settings()
 
 ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
-QUOTE_TTL_SECONDS = 15 * 60
-PROFILE_TTL_SECONDS = 7 * 24 * 60 * 60
-HISTORY_TTL_SECONDS = 12 * 60 * 60
 
 
 class MarketDataError(RuntimeError):
@@ -88,7 +87,7 @@ def get_quote(ticker: str) -> dict[str, Any]:
     data = _request(
         "GLOBAL_QUOTE",
         cache_key=f"alpha:quote:{symbol}",
-        ttl_seconds=QUOTE_TTL_SECONDS,
+        ttl_seconds=settings.alpha_vantage_quote_ttl_seconds,
         symbol=symbol,
     )
     quote = data.get("Global Quote", {})
@@ -109,7 +108,7 @@ def get_company_profile(ticker: str) -> dict[str, Any]:
     data = _request(
         "OVERVIEW",
         cache_key=f"alpha:profile:{symbol}",
-        ttl_seconds=PROFILE_TTL_SECONDS,
+        ttl_seconds=settings.alpha_vantage_profile_ttl_seconds,
         symbol=symbol,
     )
     if not data or not data.get("Symbol"):
@@ -132,7 +131,7 @@ def get_historical_prices(ticker: str) -> list[dict[str, Any]]:
     data = _request(
         "TIME_SERIES_DAILY",
         cache_key=f"alpha:history:{symbol}:daily:compact",
-        ttl_seconds=HISTORY_TTL_SECONDS,
+        ttl_seconds=settings.alpha_vantage_history_ttl_seconds,
         symbol=symbol,
         outputsize="compact",
     )
@@ -152,6 +151,58 @@ def get_historical_prices(ticker: str) -> list[dict[str, Any]]:
                 "close": _decimal(values.get("4. close")),
                 "adjusted_close": _decimal(values.get("4. close")),
                 "volume": int(values["5. volume"]) if values.get("5. volume") else None,
+            }
+        )
+    return rows
+
+
+def _published_at(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def get_news_sentiment(tickers: list[str], limit: int = 50) -> list[dict[str, Any]]:
+    symbols = sorted({ticker.upper() for ticker in tickers if ticker})
+    if not symbols:
+        return []
+
+    joined = ",".join(symbols)
+    data = _request(
+        "NEWS_SENTIMENT",
+        cache_key=f"alpha:news:{joined}:{limit}",
+        ttl_seconds=settings.alpha_vantage_news_ttl_seconds,
+        tickers=joined,
+        sort="RELEVANCE",
+        limit=str(limit),
+    )
+    feed = data.get("feed", [])
+    if not isinstance(feed, list):
+        raise MarketDataError("News sentiment feed unavailable.", code="news_unavailable")
+
+    rows = []
+    for item in feed:
+        if not isinstance(item, dict):
+            continue
+        ticker_sentiment = [
+            row
+            for row in item.get("ticker_sentiment", [])
+            if isinstance(row, dict) and row.get("ticker") in symbols
+        ]
+        rows.append(
+            {
+                "title": item.get("title"),
+                "url": item.get("url"),
+                "summary": item.get("summary"),
+                "source": item.get("source"),
+                "published_at": _published_at(item.get("time_published")),
+                "overall_sentiment_score": _decimal(item.get("overall_sentiment_score")),
+                "overall_sentiment_label": item.get("overall_sentiment_label"),
+                "ticker_sentiment": ticker_sentiment,
+                "raw_response": item,
             }
         )
     return rows

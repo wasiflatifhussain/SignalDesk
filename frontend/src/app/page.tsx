@@ -15,8 +15,8 @@ export default async function Home() {
           <Link href="/portfolio" className="rounded-full border border-line px-4 py-2 hover:border-accent">
             Portfolio
           </Link>
-          <Link href="/reports/demo" className="rounded-full border border-line px-4 py-2 hover:border-accent">
-            Report
+          <Link href="/reports" className="rounded-full border border-line px-4 py-2 hover:border-accent">
+            Reports
           </Link>
         </div>
       </nav>
@@ -31,7 +31,7 @@ export default async function Home() {
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-muted">
             SignalDesk combines portfolio holdings, market data, risk metrics, news sentiment,
-            and AI-generated interpretation into one report-first workflow.
+            and AI-ready interpretation into one report-first workflow.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
@@ -39,12 +39,6 @@ export default async function Home() {
               className="rounded-full bg-accent px-6 py-3 text-center font-semibold text-white shadow-lg shadow-teal-900/10 hover:bg-accent-dark"
             >
               Open Portfolio Workspace
-            </Link>
-            <Link
-              href="/reports/demo"
-              className="rounded-full border border-line bg-card px-6 py-3 text-center font-semibold hover:border-accent"
-            >
-              View Report Shell
             </Link>
           </div>
         </div>

@@ -11,8 +11,8 @@ export default function PortfolioPage() {
           SignalDesk
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Link href="/reports/demo" className="rounded-full border border-line px-4 py-2 text-sm text-muted hover:border-accent">
-            Report Shell
+          <Link href="/reports" className="inline-flex justify-center rounded-full border border-line px-4 py-2 text-sm text-muted hover:border-accent">
+            Reports
           </Link>
           <AuthStatus />
         </div>
