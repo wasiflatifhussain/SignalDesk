@@ -7,13 +7,13 @@ from app.db.session import get_db
 from app.models import Holding, User
 from app.schemas import HoldingCreate, HoldingUpdate, PortfolioRead
 from app.services import market_data
-from app.services.alpha_vantage_provider import MarketDataError
 from app.services.portfolio_context import get_current_user_portfolio, portfolio_with_market_context
+from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
 
 
-def _short_market_data_error(exc: MarketDataError) -> str:
+def _short_market_data_error(exc: ProviderError) -> str:
     labels = {
         "rate_limited": "market data is busy, profile details will update later.",
         "missing_api_key": "market data is not configured.",
@@ -58,7 +58,7 @@ def create_holding(
         market_data_messages = [quote_message] if quote_message else []
         try:
             market_data.get_or_refresh_company_profile(db, payload.ticker)
-        except MarketDataError as exc:
+        except ProviderError as exc:
             market_data_messages.append(
                 "Some company details are missing because "
                 f"{_short_market_data_error(exc)}"
@@ -66,7 +66,7 @@ def create_holding(
         market_data_message = (
             f"Holding added. {' '.join(market_data_messages)}" if market_data_messages else None
         )
-    except MarketDataError as exc:
+    except ProviderError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(

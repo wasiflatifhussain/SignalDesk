@@ -83,6 +83,7 @@ Important variables:
 APP_ENV=development
 DATABASE_URL=postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldeck
 REDIS_URL=redis://localhost:6379/0
+MARKET_DATA_PROVIDER=alpha_vantage
 ALPHA_VANTAGE_API_KEY=
 OPENROUTER_API_KEY=
 ```
@@ -112,11 +113,13 @@ Create holding payload:
 
 ## Phase 2 Market Data API
 
-Phase 2 adds Alpha Vantage-backed market data. Holdings are only added after a current market price is fetched successfully.
+Phase 2 adds provider-backed market data through the market data provider adapter. The current
+adapter is Alpha Vantage. Holdings are only added after a current market price is fetched successfully.
 
-Set the API key in `backend/.env`:
+Set the provider and API key in `backend/.env`:
 
 ```text
+MARKET_DATA_PROVIDER=alpha_vantage
 ALPHA_VANTAGE_API_KEY=your_key_here
 ```
 

@@ -6,8 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.models import CompanyProfile, HistoricalPrice, MarketQuote
-from app.services import alpha_vantage_provider as alpha
-from app.services.alpha_vantage_provider import MarketDataError
+from app.services.providers import ProviderError, get_market_data_provider
 
 QUOTE_MAX_AGE = timedelta(hours=24)
 PROFILE_MAX_AGE = timedelta(days=90)
@@ -31,7 +30,8 @@ def _is_stale(fetched_at: datetime | None, max_age: timedelta) -> bool:
 
 
 def refresh_quote(db: Session, ticker: str) -> MarketQuote:
-    data = alpha.get_quote(ticker)
+    provider = get_market_data_provider()
+    data = provider.get_quote(ticker)
     quote = db.scalar(select(MarketQuote).where(MarketQuote.ticker == data["ticker"]))
     if quote is None:
         quote = MarketQuote(ticker=data["ticker"])
@@ -40,7 +40,7 @@ def refresh_quote(db: Session, ticker: str) -> MarketQuote:
     quote.current_price = data["current_price"]
     quote.previous_close = data["previous_close"]
     quote.price_timestamp = _now()
-    quote.provider = "alpha_vantage"
+    quote.provider = provider.name
     quote.fetched_at = _now()
     quote.raw_response = data["raw_response"]
     db.commit()
@@ -64,7 +64,7 @@ def get_quote_with_stale_fallback(db: Session, ticker: str) -> tuple[MarketQuote
 
     try:
         return refresh_quote(db, symbol), None
-    except MarketDataError:
+    except ProviderError:
         if quote is None:
             raise
         return (
@@ -74,7 +74,8 @@ def get_quote_with_stale_fallback(db: Session, ticker: str) -> tuple[MarketQuote
 
 
 def refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
-    data = alpha.get_company_profile(ticker)
+    provider = get_market_data_provider()
+    data = provider.get_company_profile(ticker)
     profile = db.scalar(select(CompanyProfile).where(CompanyProfile.ticker == data["ticker"]))
     if profile is None:
         profile = CompanyProfile(ticker=data["ticker"])
@@ -86,7 +87,7 @@ def refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
     profile.exchange = data["exchange"]
     profile.currency = data["currency"]
     profile.market_cap = data["market_cap"]
-    profile.provider = "alpha_vantage"
+    profile.provider = provider.name
     profile.fetched_at = _now()
     profile.raw_response = data["raw_response"]
     db.commit()
@@ -108,7 +109,8 @@ def get_or_refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
 
 
 def refresh_historical_prices(db: Session, ticker: str) -> int:
-    rows = alpha.get_historical_prices(ticker)
+    provider = get_market_data_provider()
+    rows = provider.get_historical_prices(ticker)
     count = 0
     for row in rows:
         statement = pg_insert(HistoricalPrice).values(
@@ -120,7 +122,7 @@ def refresh_historical_prices(db: Session, ticker: str) -> int:
             close=row["close"],
             adjusted_close=row["adjusted_close"],
             volume=row["volume"],
-            provider="alpha_vantage",
+            provider=provider.name,
             fetched_at=_now(),
         )
         statement = statement.on_conflict_do_update(

@@ -225,7 +225,13 @@ def test_fetch_portfolio_news_queries_each_ticker_and_deduplicates(monkeypatch) 
             },
         ]
 
-    monkeypatch.setattr(news_fetcher.alpha, "get_news_sentiment", fake_news)
+    class FakeProvider:
+        name = "alpha_vantage"
+
+        def get_news_sentiment(self, tickers: list[str], limit: int) -> list[dict]:
+            return fake_news(tickers, limit)
+
+    monkeypatch.setattr(news_fetcher, "get_market_data_provider", lambda: FakeProvider())
 
     with TestingSessionLocal() as db:
         articles, warnings = news_fetcher.fetch_portfolio_news(
@@ -249,7 +255,13 @@ def test_fetch_portfolio_news_reuses_fresh_cached_articles(monkeypatch) -> None:
     def fail_news(tickers: list[str], limit: int) -> list[dict]:
         raise AssertionError("fresh cached news should avoid Alpha Vantage")
 
-    monkeypatch.setattr(news_fetcher.alpha, "get_news_sentiment", fail_news)
+    class FakeProvider:
+        name = "alpha_vantage"
+
+        def get_news_sentiment(self, tickers: list[str], limit: int) -> list[dict]:
+            return fail_news(tickers, limit)
+
+    monkeypatch.setattr(news_fetcher, "get_market_data_provider", lambda: FakeProvider())
 
     with TestingSessionLocal() as db:
         article = NewsArticle(

@@ -2,12 +2,18 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import get_settings
 from app.models import Portfolio, Report, ReportSource
 from app.services.report_context_builder import build_report_context
 
 
 def generate_report(db: Session, portfolio: Portfolio) -> Report:
-    report = Report(portfolio_id=portfolio.id, status="running", market_data_provider="alpha_vantage")
+    settings = get_settings()
+    report = Report(
+        portfolio_id=portfolio.id,
+        status="running",
+        market_data_provider=settings.market_data_provider,
+    )
     db.add(report)
     db.commit()
     db.refresh(report)

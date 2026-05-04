@@ -6,10 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import NewsArticle, NewsArticleTicker
-from app.services import alpha_vantage_provider as alpha
-from app.services.alpha_vantage_provider import MarketDataError
-
-PROVIDER = "alpha_vantage"
+from app.services.providers import ProviderError, get_market_data_provider
 
 
 def _now() -> datetime:
@@ -31,6 +28,7 @@ def _fresh_cutoff(max_age_days: int) -> datetime:
 
 def _db_articles_for_ticker(
     db: Session,
+    provider_name: str,
     ticker: str,
     max_age_days: int,
     limit: int,
@@ -40,7 +38,7 @@ def _db_articles_for_ticker(
         select(NewsArticle)
         .join(NewsArticleTicker)
         .options(selectinload(NewsArticle.tickers))
-        .where(NewsArticle.provider == PROVIDER, NewsArticleTicker.ticker == ticker)
+        .where(NewsArticle.provider == provider_name, NewsArticleTicker.ticker == ticker)
         .order_by(NewsArticle.published_at.desc().nullslast(), NewsArticle.fetched_at.desc())
         .limit(limit)
     )
@@ -72,7 +70,11 @@ def _article_to_dict(article: NewsArticle, query_ticker: str) -> dict[str, Any]:
     }
 
 
-def _upsert_article(db: Session, article_data: dict[str, Any]) -> NewsArticle | None:
+def _upsert_article(
+    db: Session,
+    provider_name: str,
+    article_data: dict[str, Any],
+) -> NewsArticle | None:
     url = article_data.get("url")
     title = article_data.get("title")
     if not isinstance(url, str) or not url:
@@ -81,10 +83,10 @@ def _upsert_article(db: Session, article_data: dict[str, Any]) -> NewsArticle | 
         return None
 
     article = db.scalar(
-        select(NewsArticle).where(NewsArticle.provider == PROVIDER, NewsArticle.url == url)
+        select(NewsArticle).where(NewsArticle.provider == provider_name, NewsArticle.url == url)
     )
     if article is None:
-        article = NewsArticle(provider=PROVIDER, url=url, title=title)
+        article = NewsArticle(provider=provider_name, url=url, title=title)
         db.add(article)
         db.flush()
 
@@ -120,15 +122,21 @@ def _upsert_article(db: Session, article_data: dict[str, Any]) -> NewsArticle | 
     return article
 
 
-def _refresh_ticker_news(db: Session, ticker: str, fetch_limit: int) -> tuple[int, str | None]:
+def _refresh_ticker_news(
+    db: Session,
+    provider_name: str,
+    ticker: str,
+    fetch_limit: int,
+) -> tuple[int, str | None]:
+    provider = get_market_data_provider()
     try:
-        articles = alpha.get_news_sentiment([ticker], limit=fetch_limit)
-    except MarketDataError as exc:
+        articles = provider.get_news_sentiment([ticker], limit=fetch_limit)
+    except ProviderError as exc:
         return 0, f"{ticker} news refresh failed because {exc}"
 
     stored = 0
     for article_data in articles:
-        if _upsert_article(db, article_data) is not None:
+        if _upsert_article(db, provider_name, article_data) is not None:
             stored += 1
     db.commit()
     return stored, None
@@ -144,11 +152,13 @@ def fetch_portfolio_news(
     articles: list[dict[str, Any]] = []
     warnings: list[str] = []
     seen_urls: set[str] = set()
+    provider_name = get_market_data_provider().name
 
     for ticker in tickers:
         symbol = ticker.upper()
         db_articles = _db_articles_for_ticker(
             db,
+            provider_name,
             symbol,
             max_age_days=max_age_days,
             limit=fetch_limit,
@@ -156,10 +166,11 @@ def fetch_portfolio_news(
         )
 
         if len(db_articles) < min_articles_per_ticker:
-            _, warning = _refresh_ticker_news(db, symbol, fetch_limit)
+            _, warning = _refresh_ticker_news(db, provider_name, symbol, fetch_limit)
             if warning:
                 stale_articles = _db_articles_for_ticker(
                     db,
+                    provider_name,
                     symbol,
                     max_age_days=max_age_days,
                     limit=fetch_limit,
@@ -174,6 +185,7 @@ def fetch_portfolio_news(
             else:
                 db_articles = _db_articles_for_ticker(
                     db,
+                    provider_name,
                     symbol,
                     max_age_days=max_age_days,
                     limit=fetch_limit,

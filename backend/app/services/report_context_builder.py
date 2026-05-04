@@ -162,7 +162,7 @@ def build_report_context(db: Session, portfolio: Portfolio) -> tuple[dict[str, A
                 "ticker": primary_ticker,
                 "title": item["title"],
                 "url": item["url"],
-                "provider": "alpha_vantage",
+                "provider": settings.market_data_provider,
                 "published_at": item["published_at"],
                 "metadata_json": {
                     "overall_sentiment_label": item["overall_sentiment_label"],
@@ -184,7 +184,7 @@ def build_report_context(db: Session, portfolio: Portfolio) -> tuple[dict[str, A
             "ticker": None,
             "title": "Portfolio holdings, quotes, company profiles, and risk snapshot",
             "url": None,
-            "provider": "alpha_vantage",
+            "provider": settings.market_data_provider,
             "published_at": generated_at,
             "metadata_json": {
                 "tickers": tickers,
