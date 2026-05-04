@@ -290,20 +290,58 @@ Build the report structure and data pipeline before OpenRouter integration.
 
 ---
 
-# Phase 6: AI Report Generation
+# Phase 5B: Provider Adapter Cleanup
 
 ## Goal
 
-Replace placeholder report content with OpenRouter-generated structured analysis.
+Decouple report, market-data, and news services from direct Alpha Vantage imports before AI report generation.
+
+## Scope
+
+* Generic provider interface.
+* Generic provider error.
+* Alpha Vantage adapter implementation.
+* Provider registry selected by configuration.
+* No additional market/news providers yet.
+
+## Backend Tasks
+
+* Add provider types under `services/providers`.
+* Wrap Alpha Vantage with an adapter exposing normalized quote, profile, history, and news methods.
+* Add `MARKET_DATA_PROVIDER=alpha_vantage`.
+* Update market data refresh logic to use the provider registry.
+* Update news fetch/cache logic to use the provider registry.
+* Keep normalized PostgreSQL tables provider-aware through their `provider` columns.
+
+## Success Criteria
+
+* Existing Alpha Vantage behavior is unchanged.
+* Services no longer import Alpha Vantage directly except inside the adapter layer.
+* Future Polygon/Finnhub provider work can plug into the registry without changing report generation.
+
+---
+
+# Phase 6A: Single-Model AI Report Generation
+
+## Goal
+
+Replace placeholder report content with one OpenRouter-generated structured analysis pass.
 
 ## Scope
 
 * OpenRouter client.
-* Structured report generation prompt.
+* Single structured report generation prompt.
 * Use saved Phase 5 sentiment, relevance, holding weight, sentiment exposure, and news risk scores as evidence.
 * Pydantic output validation.
 * Retry/repair on invalid JSON.
 * Safe fallback when AI generation fails.
+* Configurable OpenRouter models and generation settings.
+
+## Model Plan
+
+* Primary report model: Gemini Pro-class model through OpenRouter.
+* Repair model: Qwen Flash-class model through OpenRouter.
+* Keep model names configurable with environment variables so Gemini, Qwen, or DeepSeek can be swapped without code changes.
 
 ## AI-Generated Sections
 
@@ -319,12 +357,14 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 * Build `openrouter_client.py`.
 * Build `report_generator.py`.
 * Build `report_validator.py`.
+* Build `report_prompt_builder.py` or equivalent prompt construction helper.
 * Create structured report generation prompt that treats saved report JSON as the source of truth.
 * Include Phase 5 sentiment fields in the prompt: ticker sentiment score/label, relevance score, holding weight, sentiment exposure, negative sentiment exposure, and news risk score.
 * Validate AI response with Pydantic.
 * Retry once with a repair prompt if output is invalid.
-* Store AI-generated report JSON in PostgreSQL.
+* Store AI-generated analysis under `report_json.ai_analysis` in PostgreSQL while preserving deterministic Phase 5 evidence.
 * Store AI provider/model metadata.
+* Add safe deterministic fallback when the OpenRouter call fails.
 
 ## Frontend Tasks
 
@@ -344,6 +384,46 @@ Replace placeholder report content with OpenRouter-generated structured analysis
 * Report is portfolio-aware and evidence-backed.
 * AI explanations explicitly connect news sentiment to portfolio exposure when sentiment evidence is available.
 * AI output avoids unsupported claims and direct investment advice.
+
+---
+
+# Phase 6B: Optional Multi-Model Report Review
+
+## Goal
+
+Improve AI report quality with an optional generate-review-revise workflow across multiple OpenRouter models.
+
+## Scope
+
+* Optional review pass after Phase 6A generation.
+* Critic/reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, and citation/source usage.
+* Optional revision prompt that produces final validated `ai_analysis` JSON.
+* Configurable model roles for Gemini, Qwen, and DeepSeek.
+* Store review metadata for transparency and debugging.
+
+## Recommended Model Roles
+
+* Generator: Gemini Pro-class model for polished report writing and long-context reasoning.
+* Reviewer: Qwen or DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
+* Reviser: Gemini Pro-class or Qwen Plus-class model to produce final schema-valid JSON.
+* Repair: Qwen Flash-class model for JSON repair only.
+
+## Backend Tasks
+
+* Add `OPENROUTER_USE_REVIEW_PASS`.
+* Add `OPENROUTER_REVIEW_MODEL` and `OPENROUTER_REVISION_MODEL`.
+* Build review prompt that compares `ai_analysis` against deterministic Phase 5 evidence.
+* Build revision prompt that uses the original evidence plus reviewer findings.
+* Validate revised output with the same Pydantic schema.
+* Store review findings and model metadata under `report_json.ai_metadata`.
+* Fall back to the Phase 6A output if review/revision fails.
+
+## Success Criteria
+
+* Multi-model review can be enabled or disabled by config.
+* Review pass catches unsupported claims or missing evidence without blocking report generation.
+* Final report remains schema-valid and grounded in deterministic evidence.
+* Latency/cost tradeoff is explicit and optional.
 
 ---
 

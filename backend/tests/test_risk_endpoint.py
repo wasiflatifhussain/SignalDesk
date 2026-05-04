@@ -10,7 +10,7 @@ from app.api.dependencies import get_current_user
 from app.db.session import Base, get_db
 from app.main import app
 from app.models import CompanyProfile, HistoricalPrice, Holding, MarketQuote, Portfolio
-from app.services.alpha_vantage_provider import MarketDataError
+from app.services.providers import ProviderError
 from app.services import market_data
 from app.services.users import get_or_create_demo_user
 
@@ -205,7 +205,7 @@ def test_risk_snapshot_marks_history_metrics_unavailable_when_coverage_is_low(mo
 
 def test_stale_quote_is_used_when_refresh_fails(monkeypatch) -> None:
     def fail_quote(db: Session, ticker: str) -> MarketQuote:
-        raise MarketDataError("rate limited", code="rate_limited")
+        raise ProviderError("rate limited", code="rate_limited")
 
     monkeypatch.setattr(market_data, "refresh_quote", fail_quote)
     with TestingSessionLocal() as db:

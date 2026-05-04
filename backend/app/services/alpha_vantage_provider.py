@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
+from app.services.providers.types import ProviderError
 from app.services.cache import get_json, set_json
 from app.services.rate_limiter import wait_for_rate_limit_slot
 
@@ -15,7 +16,7 @@ settings = get_settings()
 ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
 
 
-class MarketDataError(RuntimeError):
+class MarketDataError(ProviderError):
     def __init__(self, message: str, code: str = "provider_error") -> None:
         super().__init__(message)
         self.code = code

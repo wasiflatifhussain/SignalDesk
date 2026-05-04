@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import CompanyProfile, HistoricalPrice, MarketQuote, Portfolio
 from app.services import market_data
-from app.services.alpha_vantage_provider import MarketDataError
+from app.services.providers import ProviderError
 from app.services.risk_config import (
     METRIC_DESCRIPTIONS,
     RISK_THRESHOLDS,
@@ -217,7 +217,7 @@ def build_risk_snapshot(
     for ticker in tickers:
         try:
             market_data.get_or_refresh_historical_prices(db, ticker)
-        except MarketDataError:
+        except ProviderError:
             data_warnings.append(f"{ticker} price history is unavailable.")
 
     quotes = market_data.get_quotes(db, tickers)

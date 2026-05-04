@@ -6,13 +6,13 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas import PortfolioRead
 from app.services import market_data
-from app.services.alpha_vantage_provider import MarketDataError
 from app.services.portfolio_context import get_current_user_portfolio, portfolio_with_market_context
+from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/api/market", tags=["market data"])
 
 
-def _short_error(exc: MarketDataError) -> str:
+def _short_error(exc: ProviderError) -> str:
     labels = {
         "rate_limited": "data will update later",
         "missing_api_key": "not configured",
@@ -49,11 +49,11 @@ def refresh_market_data(
             _, warning = market_data.get_quote_with_stale_fallback(db, holding.ticker)
             if warning:
                 errors.append(f"{holding.ticker} quote: stale cached price used")
-        except MarketDataError as exc:
+        except ProviderError as exc:
             errors.append(f"{holding.ticker} quote: {_short_error(exc)}")
         try:
             market_data.get_or_refresh_company_profile(db, holding.ticker)
-        except MarketDataError as exc:
+        except ProviderError as exc:
             errors.append(f"{holding.ticker} profile: {_short_error(exc)}")
 
     portfolio = get_current_user_portfolio(db, current_user)
@@ -76,11 +76,11 @@ def refresh_ticker(
         _, warning = market_data.get_quote_with_stale_fallback(db, symbol)
         if warning:
             errors.append("quote: stale cached price used")
-    except MarketDataError as exc:
+    except ProviderError as exc:
         errors.append(f"quote: {_short_error(exc)}")
     try:
         market_data.get_or_refresh_company_profile(db, symbol)
-    except MarketDataError as exc:
+    except ProviderError as exc:
         errors.append(f"profile: {_short_error(exc)}")
 
     portfolio = get_current_user_portfolio(db, current_user)

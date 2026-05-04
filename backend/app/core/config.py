@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1):\d+"
+    market_data_provider: str = "alpha_vantage"
     alpha_vantage_api_key: str | None = None
     alpha_vantage_min_seconds_between_requests: float = 1.1
     alpha_vantage_quote_ttl_seconds: int = 15 * 60
