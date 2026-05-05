@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "SignalDesk API"
     app_env: str = "development"
+    log_level: str = "INFO"
     database_url: str = "postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldeck"
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]

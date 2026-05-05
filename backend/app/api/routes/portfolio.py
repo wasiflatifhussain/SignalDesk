@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import Holding, User
 from app.schemas import HoldingCreate, HoldingUpdate, PortfolioRead
@@ -11,6 +12,7 @@ from app.services.portfolio_context import get_current_user_portfolio, portfolio
 from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
+logger = get_logger(__name__)
 
 
 def _short_market_data_error(exc: ProviderError) -> str:
@@ -31,6 +33,7 @@ def read_portfolio(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
+    logger.debug("Portfolio read user_id=%s portfolio_id=%s", current_user.id, portfolio.id)
     return portfolio_with_market_context(db, portfolio)
 
 
@@ -41,6 +44,7 @@ def create_holding(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
+    logger.info("Create holding requested user_id=%s portfolio_id=%s ticker=%s", current_user.id, portfolio.id, payload.ticker)
     existing = db.scalar(
         select(Holding).where(
             Holding.portfolio_id == portfolio.id,
@@ -48,6 +52,7 @@ def create_holding(
         )
     )
     if existing is not None:
+        logger.warning("Create holding rejected duplicate user_id=%s ticker=%s", current_user.id, payload.ticker)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This ticker already exists in the portfolio. Edit the existing holding instead.",
@@ -67,6 +72,7 @@ def create_holding(
             f"Holding added. {' '.join(market_data_messages)}" if market_data_messages else None
         )
     except ProviderError as exc:
+        logger.warning("Create holding failed market data user_id=%s ticker=%s code=%s", current_user.id, payload.ticker, exc.code)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -84,6 +90,7 @@ def create_holding(
     )
     db.add(holding)
     db.commit()
+    logger.info("Holding created user_id=%s portfolio_id=%s ticker=%s", current_user.id, portfolio.id, payload.ticker)
 
     portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio, market_data_message)
@@ -97,10 +104,12 @@ def update_holding(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
+    logger.info("Update holding requested user_id=%s portfolio_id=%s holding_id=%s", current_user.id, portfolio.id, holding_id)
     holding = db.scalar(
         select(Holding).where(Holding.id == holding_id, Holding.portfolio_id == portfolio.id)
     )
     if holding is None:
+        logger.warning("Update holding rejected not_found user_id=%s holding_id=%s", current_user.id, holding_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Holding not found.")
 
     updates = payload.model_dump(exclude_unset=True)
@@ -108,6 +117,7 @@ def update_holding(
         setattr(holding, field, value)
 
     db.commit()
+    logger.info("Holding updated user_id=%s portfolio_id=%s holding_id=%s", current_user.id, portfolio.id, holding_id)
 
     portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio)
@@ -120,14 +130,17 @@ def delete_holding(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
+    logger.info("Delete holding requested user_id=%s portfolio_id=%s holding_id=%s", current_user.id, portfolio.id, holding_id)
     holding = db.scalar(
         select(Holding).where(Holding.id == holding_id, Holding.portfolio_id == portfolio.id)
     )
     if holding is None:
+        logger.warning("Delete holding rejected not_found user_id=%s holding_id=%s", current_user.id, holding_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Holding not found.")
 
     db.delete(holding)
     db.commit()
+    logger.info("Holding deleted user_id=%s portfolio_id=%s holding_id=%s", current_user.id, portfolio.id, holding_id)
 
     portfolio = get_current_user_portfolio(db, current_user)
     return portfolio_with_market_context(db, portfolio)

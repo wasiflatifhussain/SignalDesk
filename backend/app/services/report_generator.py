@@ -4,11 +4,14 @@ from typing import Any
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.models import Portfolio, Report, ReportSource
 from app.services.ai import AICompletionRequest, AIProviderError, get_ai_provider
 from app.services.report_context_builder import build_report_context
 from app.services.report_prompt_builder import build_report_generation_messages, build_report_repair_messages
 from app.services.report_validator import ReportValidationError, parse_ai_report_analysis
+
+logger = get_logger(__name__)
 
 
 def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str, Any]:
@@ -105,6 +108,7 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
     generated_at = datetime.now(timezone.utc).isoformat()
     if not settings.openrouter_enabled:
         reason = "OpenRouter AI generation is disabled by configuration."
+        logger.info("AI report generation skipped: %s", reason)
         return (
             _fallback_ai_analysis(report_json, reason),
             {
@@ -118,6 +122,7 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
 
     if not settings.openrouter_api_key:
         reason = "OpenRouter API key is not configured."
+        logger.warning("AI report generation skipped: %s", reason)
         return (
             _fallback_ai_analysis(report_json, reason),
             {
@@ -139,11 +144,17 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
 
     repair_attempted = False
     try:
+        logger.info("AI report generation started model=%s", settings.openrouter_report_model)
         response = provider.complete(request)
         try:
             analysis = parse_ai_report_analysis(response.content)
         except ReportValidationError as validation_error:
             repair_attempted = True
+            logger.warning(
+                "AI report validation failed; attempting repair model=%s error=%s",
+                settings.openrouter_repair_model,
+                validation_error,
+            )
             repair_response = provider.complete(
                 AICompletionRequest(
                     model=settings.openrouter_repair_model,
@@ -157,6 +168,11 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
                 )
             )
             analysis = parse_ai_report_analysis(repair_response.content)
+            logger.info(
+                "AI report repair succeeded report_model=%s repair_model=%s",
+                response.model,
+                repair_response.model,
+            )
             return (
                 analysis.model_dump(mode="json"),
                 {
@@ -173,6 +189,7 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
                 response.model,
             )
 
+        logger.info("AI report generation succeeded model=%s", response.model)
         return (
             analysis.model_dump(mode="json"),
             {
@@ -188,6 +205,12 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
         )
     except (AIProviderError, ReportValidationError) as exc:
         reason = str(exc)
+        logger.error(
+            "AI report generation failed; using deterministic fallback model=%s repair_attempted=%s error=%s",
+            settings.openrouter_report_model,
+            repair_attempted,
+            reason,
+        )
         return (
             _fallback_ai_analysis(report_json, reason),
             {
@@ -205,6 +228,7 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
 
 def generate_report(db: Session, portfolio: Portfolio) -> Report:
     settings = get_settings()
+    logger.info("Report generation requested portfolio_id=%s holdings=%s", portfolio.id, len(portfolio.holdings))
     report = Report(
         portfolio_id=portfolio.id,
         status="running",
@@ -213,9 +237,16 @@ def generate_report(db: Session, portfolio: Portfolio) -> Report:
     db.add(report)
     db.commit()
     db.refresh(report)
+    logger.info("Report record created report_id=%s portfolio_id=%s", report.id, portfolio.id)
 
     try:
         report_json, sources = build_report_context(db, portfolio)
+        logger.info(
+            "Report context built report_id=%s news_items=%s sources=%s",
+            report.id,
+            len(report_json.get("news_impacts", [])),
+            len(sources),
+        )
         ai_analysis, ai_metadata, ai_provider, ai_model = _generate_ai_analysis(report_json)
         report_json["schema_version"] = "phase_6a_ai_report_v1"
         report_json["ai_analysis"] = ai_analysis
@@ -227,9 +258,16 @@ def generate_report(db: Session, portfolio: Portfolio) -> Report:
         report.report_json = report_json
         for source in sources:
             db.add(ReportSource(report_id=report.id, **source))
+        logger.info(
+            "Report generation completed report_id=%s ai_status=%s ai_model=%s",
+            report.id,
+            ai_metadata.get("status"),
+            ai_model,
+        )
     except Exception as exc:
         report.status = "failed"
         report.error_message = str(exc)
+        logger.exception("Report generation failed report_id=%s portfolio_id=%s", report.id, portfolio.id)
     db.commit()
     db.refresh(report)
 

@@ -3,12 +3,14 @@ from threading import Lock
 from sqlalchemy import inspect, select, text
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.db.session import Base, SessionLocal, engine
 from app.models import Portfolio
 from app.services.users import get_or_create_demo_user
 
 _initialized = False
 _init_lock = Lock()
+logger = get_logger(__name__)
 
 
 def _ensure_portfolio_owner_column() -> None:
@@ -21,6 +23,7 @@ def _ensure_portfolio_owner_column() -> None:
         return
 
     with engine.begin() as connection:
+        logger.info("Adding missing portfolios.user_id column for local schema compatibility")
         connection.execute(text("ALTER TABLE portfolios ADD COLUMN user_id INTEGER"))
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_portfolios_user_id ON portfolios (user_id)"))
 
@@ -37,11 +40,13 @@ def ensure_database_initialized() -> None:
 
         Base.metadata.create_all(bind=engine)
         _ensure_portfolio_owner_column()
+        logger.info("Database schema initialized")
 
         with SessionLocal() as db:
             settings = get_settings()
             if not settings.auth_allow_demo_fallback:
                 _initialized = True
+                logger.info("Database initialization completed demo_fallback=false")
                 return
 
             demo_user = get_or_create_demo_user(db)
@@ -54,6 +59,7 @@ def ensure_database_initialized() -> None:
 
             portfolio = db.scalar(select(Portfolio).where(Portfolio.user_id == demo_user.id).limit(1))
             if portfolio is None:
+                logger.info("Creating default portfolio for demo fallback user")
                 db.add(
                     Portfolio(
                         user_id=demo_user.id,
@@ -64,3 +70,4 @@ def ensure_database_initialized() -> None:
                 db.commit()
 
         _initialized = True
+        logger.info("Database initialization completed demo_fallback=%s", settings.auth_allow_demo_fallback)

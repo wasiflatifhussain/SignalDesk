@@ -81,6 +81,7 @@ Important variables:
 
 ```text
 APP_ENV=development
+LOG_LEVEL=INFO
 DATABASE_URL=postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldeck
 REDIS_URL=redis://localhost:6379/0
 MARKET_DATA_PROVIDER=alpha_vantage

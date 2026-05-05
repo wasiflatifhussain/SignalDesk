@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import User
 from app.schemas import PortfolioRead
@@ -10,6 +11,7 @@ from app.services.portfolio_context import get_current_user_portfolio, portfolio
 from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/api/market", tags=["market data"])
+logger = get_logger(__name__)
 
 
 def _short_error(exc: ProviderError) -> str:
@@ -41,9 +43,11 @@ def refresh_market_data(
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
     if not portfolio.holdings:
+        logger.info("Market refresh skipped user_id=%s reason=no_holdings", current_user.id)
         return portfolio_with_market_context(db, portfolio, "No holdings to refresh.")
 
     errors = []
+    logger.info("Market refresh started user_id=%s holdings=%s", current_user.id, len(portfolio.holdings))
     for holding in portfolio.holdings:
         try:
             _, warning = market_data.get_quote_with_stale_fallback(db, holding.ticker)
@@ -57,6 +61,7 @@ def refresh_market_data(
             errors.append(f"{holding.ticker} profile: {_short_error(exc)}")
 
     portfolio = get_current_user_portfolio(db, current_user)
+    logger.info("Market refresh completed user_id=%s errors=%s", current_user.id, len(errors))
     return portfolio_with_market_context(db, portfolio, _refresh_message(errors))
 
 
@@ -69,9 +74,11 @@ def refresh_ticker(
     portfolio = get_current_user_portfolio(db, current_user)
     symbol = ticker.upper()
     if not any(holding.ticker == symbol for holding in portfolio.holdings):
+        logger.warning("Ticker refresh rejected user_id=%s ticker=%s reason=not_in_portfolio", current_user.id, symbol)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticker not in portfolio.")
 
     errors = []
+    logger.info("Ticker refresh started user_id=%s ticker=%s", current_user.id, symbol)
     try:
         _, warning = market_data.get_quote_with_stale_fallback(db, symbol)
         if warning:
@@ -85,4 +92,5 @@ def refresh_ticker(
 
     portfolio = get_current_user_portfolio(db, current_user)
     message = f"{symbol} market data refreshed." if not errors else f"{symbol}: {', '.join(errors)}."
+    logger.info("Ticker refresh completed user_id=%s ticker=%s errors=%s", current_user.id, symbol, len(errors))
     return portfolio_with_market_context(db, portfolio, message)

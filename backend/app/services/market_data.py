@@ -5,12 +5,14 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.models import CompanyProfile, HistoricalPrice, MarketQuote
 from app.services.providers import ProviderError, get_market_data_provider
 
 QUOTE_MAX_AGE = timedelta(hours=24)
 PROFILE_MAX_AGE = timedelta(days=90)
 HISTORY_MAX_AGE = timedelta(hours=24)
+logger = get_logger(__name__)
 
 
 def _now() -> datetime:
@@ -31,6 +33,7 @@ def _is_stale(fetched_at: datetime | None, max_age: timedelta) -> bool:
 
 def refresh_quote(db: Session, ticker: str) -> MarketQuote:
     provider = get_market_data_provider()
+    logger.info("Refreshing quote ticker=%s provider=%s", ticker.upper(), provider.name)
     data = provider.get_quote(ticker)
     quote = db.scalar(select(MarketQuote).where(MarketQuote.ticker == data["ticker"]))
     if quote is None:
@@ -45,6 +48,7 @@ def refresh_quote(db: Session, ticker: str) -> MarketQuote:
     quote.raw_response = data["raw_response"]
     db.commit()
     db.refresh(quote)
+    logger.info("Quote refreshed ticker=%s provider=%s", quote.ticker, provider.name)
     return quote
 
 
@@ -64,9 +68,11 @@ def get_quote_with_stale_fallback(db: Session, ticker: str) -> tuple[MarketQuote
 
     try:
         return refresh_quote(db, symbol), None
-    except ProviderError:
+    except ProviderError as exc:
         if quote is None:
+            logger.warning("Quote refresh failed with no cached fallback ticker=%s code=%s", symbol, exc.code)
             raise
+        logger.warning("Quote refresh failed, using cached quote ticker=%s code=%s", symbol, exc.code)
         return (
             quote,
             f"{symbol} quote refresh failed, so the latest cached price is being used.",
@@ -75,6 +81,7 @@ def get_quote_with_stale_fallback(db: Session, ticker: str) -> tuple[MarketQuote
 
 def refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
     provider = get_market_data_provider()
+    logger.info("Refreshing company profile ticker=%s provider=%s", ticker.upper(), provider.name)
     data = provider.get_company_profile(ticker)
     profile = db.scalar(select(CompanyProfile).where(CompanyProfile.ticker == data["ticker"]))
     if profile is None:
@@ -92,6 +99,7 @@ def refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
     profile.raw_response = data["raw_response"]
     db.commit()
     db.refresh(profile)
+    logger.info("Company profile refreshed ticker=%s provider=%s", profile.ticker, provider.name)
     return profile
 
 
@@ -110,6 +118,7 @@ def get_or_refresh_company_profile(db: Session, ticker: str) -> CompanyProfile:
 
 def refresh_historical_prices(db: Session, ticker: str) -> int:
     provider = get_market_data_provider()
+    logger.info("Refreshing historical prices ticker=%s provider=%s", ticker.upper(), provider.name)
     rows = provider.get_historical_prices(ticker)
     count = 0
     for row in rows:
@@ -141,6 +150,7 @@ def refresh_historical_prices(db: Session, ticker: str) -> int:
         db.execute(statement)
         count += 1
     db.commit()
+    logger.info("Historical prices refreshed ticker=%s rows=%s provider=%s", ticker.upper(), count, provider.name)
     return count
 
 
