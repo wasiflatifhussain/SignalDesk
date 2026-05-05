@@ -359,12 +359,40 @@ Replace placeholder report content with one OpenRouter-generated structured anal
 * Build `report_validator.py`.
 * Build `report_prompt_builder.py` or equivalent prompt construction helper.
 * Create structured report generation prompt that treats saved report JSON as the source of truth.
+* Phase 6A Option A: harden the single prompt so executive summary, risk explanations, client briefing, and holding notes explicitly use available news/sentiment evidence where relevant.
+* Require executive summary to mention both one portfolio/risk metric and one news/sentiment theme when news exists.
+* Require client briefing to synthesize financial/risk context, news/sentiment context, and monitoring priorities without repeating earlier sections.
+* Require risk explanations to reference news only when it reinforces the specific risk driver.
 * Include Phase 5 sentiment fields in the prompt: ticker sentiment score/label, relevance score, holding weight, sentiment exposure, negative sentiment exposure, and news risk score.
 * Validate AI response with Pydantic.
 * Retry once with a repair prompt if output is invalid.
 * Store AI-generated analysis under `report_json.ai_analysis` in PostgreSQL while preserving deterministic Phase 5 evidence.
 * Store AI provider/model metadata.
 * Add safe deterministic fallback when the OpenRouter call fails.
+
+## Phase 6A.5: Optional Two-Stage Synthesis Upgrade
+
+If Option A still produces generic report sections, add a two-stage single-provider flow before
+Phase 6B multi-model review.
+
+Pipeline:
+
+```text
+deterministic evidence
+-> evidence synthesis pass
+-> final report generation pass
+-> Pydantic validation and repair
+```
+
+The synthesis pass should produce compact intermediate JSON such as:
+
+* portfolio-level implications
+* news/sentiment themes with supporting `news_id` values
+* holding-level synthesis using financial stats and related news IDs
+* data limitations and monitoring priorities
+
+The final report prompt should use deterministic evidence plus the synthesis JSON to generate the
+same `ai_analysis` schema. This improves output quality without jumping to many independent prompts.
 
 ## Frontend Tasks
 

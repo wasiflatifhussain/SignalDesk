@@ -389,10 +389,10 @@ export default function ReportPage() {
                       <div className="mt-3 space-y-3">
                         <div>
                           <p className="font-mono text-[11px] font-semibold uppercase text-accent-dark">
-                            {aiNews?.article_summary ? "AI news summary" : "Article summary"}
+                            Article summary
                           </p>
                           <p className="mt-1 text-sm leading-6 text-muted">
-                            {aiNews?.article_summary ?? item.summary ?? "No summary available."}
+                            {item.summary ?? "No summary available."}
                           </p>
                         </div>
                         {aiNews?.portfolio_impact ? (
@@ -405,16 +405,6 @@ export default function ReportPage() {
                           </p>
                         </div>
                         ) : null}
-                      {aiNews?.sentiment_context ? (
-                        <div>
-                          <p className="font-mono text-[11px] font-semibold uppercase text-accent-dark">
-                            Sentiment context
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-muted">
-                            {aiNews.sentiment_context}
-                          </p>
-                        </div>
-                      ) : null}
                       </div>
                       {item.url ? (
                         <a
@@ -455,7 +445,7 @@ export default function ReportPage() {
                       </p>
                       <p className="mt-2 text-sm leading-6">{aiHolding?.note ?? holding.note}</p>
                       {aiHolding ? (
-                        <div className="mt-3 grid gap-2 text-xs leading-5 text-muted sm:grid-cols-2">
+                        <div className="mt-3 grid gap-3 text-xs leading-5 text-muted sm:grid-cols-2">
                           <p>
                             <span className="font-semibold text-foreground">Bull:</span>{" "}
                             {aiHolding.bull_case}
@@ -464,6 +454,24 @@ export default function ReportPage() {
                             <span className="font-semibold text-foreground">Bear:</span>{" "}
                             {aiHolding.bear_case}
                           </p>
+                          {aiHolding.monitoring_point ? (
+                            <p className="sm:col-span-2">
+                              <span className="font-semibold text-foreground">Monitor:</span>{" "}
+                              {aiHolding.monitoring_point}
+                            </p>
+                          ) : null}
+                          {aiHolding.evidence_used?.length ? (
+                            <div className="flex flex-wrap gap-2 sm:col-span-2">
+                              {aiHolding.evidence_used.map((evidence, index) => (
+                                <span
+                                  key={`${holding.ticker}-evidence-${index}`}
+                                  className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted"
+                                >
+                                  {evidence}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
                           </>

@@ -116,7 +116,7 @@ export type ReportJson = {
       source_url: string | null;
       article_summary?: string;
       portfolio_impact: string;
-      sentiment_context: string;
+      sentiment_context?: string;
       evidence_metrics: string[];
     }>;
     holding_notes: Array<{
@@ -125,6 +125,8 @@ export type ReportJson = {
       bull_case: string;
       bear_case: string;
       key_risks: string[];
+      monitoring_point?: string;
+      evidence_used?: string[];
     }>;
     client_briefing: string;
     suggested_questions: string[];
@@ -196,7 +198,16 @@ export type ReportJson = {
     ticker: string;
     company_name: string | null;
     sector: string | null;
+    quantity?: number;
+    average_cost?: number;
+    current_price?: number;
+    price_source?: string;
+    previous_close?: number | null;
+    day_change_pct?: number | null;
+    price_updated_at?: string | null;
     market_value: number;
+    unrealized_pl?: number;
+    unrealized_pl_pct?: number;
     weight: number;
     recent_return: number | null;
     note: string;

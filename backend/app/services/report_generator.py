@@ -54,15 +54,11 @@ def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str,
                 "ticker": item.get("ticker", "UNKNOWN"),
                 "title": item.get("title", "News item"),
                 "source_url": item.get("url"),
-                "article_summary": item.get("summary")
-                or "This ranked article did not include a provider summary.",
                 "portfolio_impact": (
                     "This item was ranked by deterministic portfolio relevance using the holding "
-                    "weight, ticker relevance, sentiment exposure, and recency."
-                ),
-                "sentiment_context": (
-                    f"Sentiment label: {item.get('sentiment_label')}; sentiment exposure: "
-                    f"{item.get('news_sentiment_exposure')}; news risk score: {item.get('news_risk_score')}."
+                    "weight, ticker relevance, sentiment exposure, and recency. "
+                    f"Sentiment label: {item.get('sentiment_label')}; news risk score: "
+                    f"{item.get('news_risk_score')}."
                 ),
                 "evidence_metrics": [
                     f"Holding weight: {item.get('holding_weight')}",
@@ -83,6 +79,10 @@ def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str,
                     "Portfolio concentration",
                     "Market-data coverage limitations",
                 ],
+                "monitoring_point": (
+                    "Monitor position weight, recent-return changes, and any new ranked news for this ticker."
+                ),
+                "evidence_used": ["holding_stats"],
             }
             for holding in holding_notes[:12]
         ],

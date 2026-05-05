@@ -32,9 +32,7 @@ class AINewsImpactExplanation(BaseModel):
     ticker: str = Field(min_length=1, max_length=12)
     title: str = Field(min_length=1, max_length=500)
     source_url: str | None = Field(default=None, max_length=2000)
-    article_summary: str = Field(min_length=20, max_length=1000)
-    portfolio_impact: str = Field(min_length=20, max_length=1000)
-    sentiment_context: str = Field(min_length=20, max_length=1000)
+    portfolio_impact: str = Field(min_length=20, max_length=800)
     evidence_metrics: list[str] = Field(default_factory=list, max_length=5)
 
     model_config = ConfigDict(extra="forbid")
@@ -46,6 +44,8 @@ class AIHoldingNote(BaseModel):
     bull_case: str = Field(min_length=10, max_length=800)
     bear_case: str = Field(min_length=10, max_length=800)
     key_risks: list[str] = Field(default_factory=list, max_length=4)
+    monitoring_point: str = Field(min_length=10, max_length=600)
+    evidence_used: list[str] = Field(default_factory=list, max_length=8)
 
     model_config = ConfigDict(extra="forbid")
 

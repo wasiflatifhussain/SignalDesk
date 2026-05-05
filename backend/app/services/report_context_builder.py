@@ -55,7 +55,18 @@ def _holding_notes(
                 "ticker": holding["ticker"],
                 "company_name": holding["company_name"],
                 "sector": holding["sector"],
+                "quantity": holding["quantity"],
+                "average_cost": holding["average_cost"],
+                "current_price": holding["current_price"],
+                "price_source": holding["price_source"],
+                "previous_close": holding["previous_close"],
+                "day_change_pct": holding["day_change_pct"],
+                "price_updated_at": (
+                    holding["price_updated_at"].isoformat() if holding["price_updated_at"] else None
+                ),
                 "market_value": holding["market_value"],
+                "unrealized_pl": holding["unrealized_pl"],
+                "unrealized_pl_pct": holding["unrealized_pl_pct"],
                 "weight": holding["weight"],
                 "recent_return": recent_return,
                 "note": note,
