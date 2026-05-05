@@ -36,7 +36,16 @@ class Settings(BaseSettings):
     supabase_project_url: str | None = None
     supabase_jwt_issuer: str | None = None
     supabase_jwt_audience: str = "authenticated"
+    ai_provider: str = "openrouter"
+    openrouter_enabled: bool = True
     openrouter_api_key: str | None = None
+    openrouter_report_model: str = "qwen/qwen3.6-plus"
+    openrouter_repair_model: str = "qwen/qwen3.6-flash"
+    openrouter_temperature: float = 0.2
+    openrouter_max_tokens: int = 4000
+    openrouter_request_timeout_seconds: float = 60
+    openrouter_site_url: str = "http://localhost:3000"
+    openrouter_app_title: str = "SignalDesk"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

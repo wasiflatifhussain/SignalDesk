@@ -339,9 +339,9 @@ Replace placeholder report content with one OpenRouter-generated structured anal
 
 ## Model Plan
 
-* Primary report model: Gemini Pro-class model through OpenRouter.
+* Primary report model: Qwen Plus-class model through OpenRouter.
 * Repair model: Qwen Flash-class model through OpenRouter.
-* Keep model names configurable with environment variables so Gemini, Qwen, or DeepSeek can be swapped without code changes.
+* Keep model names configurable with environment variables so Qwen, DeepSeek, Gemini, or another OpenRouter model can be swapped without code changes.
 
 ## AI-Generated Sections
 
@@ -398,14 +398,14 @@ Improve AI report quality with an optional generate-review-revise workflow acros
 * Optional review pass after Phase 6A generation.
 * Critic/reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, and citation/source usage.
 * Optional revision prompt that produces final validated `ai_analysis` JSON.
-* Configurable model roles for Gemini, Qwen, and DeepSeek.
+* Configurable model roles for Qwen, DeepSeek, Gemini, or other OpenRouter models.
 * Store review metadata for transparency and debugging.
 
 ## Recommended Model Roles
 
-* Generator: Gemini Pro-class model for polished report writing and long-context reasoning.
-* Reviewer: Qwen or DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
-* Reviser: Gemini Pro-class or Qwen Plus-class model to produce final schema-valid JSON.
+* Generator: Qwen Plus-class model for structured report writing and evidence-grounded synthesis.
+* Reviewer: DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
+* Reviser: Qwen Plus-class model to produce final schema-valid JSON.
 * Repair: Qwen Flash-class model for JSON repair only.
 
 ## Backend Tasks

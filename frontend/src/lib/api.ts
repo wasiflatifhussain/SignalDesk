@@ -96,6 +96,48 @@ export type ReportSource = {
 export type ReportJson = {
   schema_version: string;
   generated_at: string;
+  ai_analysis?: {
+    executive_summary: {
+      summary: string;
+      key_takeaways: string[];
+      risk_posture: string;
+      data_limitations: string[];
+    };
+    risk_driver_explanations: Array<{
+      driver_key: string;
+      title: string;
+      severity: string;
+      explanation: string;
+      supporting_evidence: string[];
+    }>;
+    news_impact_explanations: Array<{
+      ticker: string;
+      title: string;
+      source_url: string | null;
+      article_summary?: string;
+      portfolio_impact: string;
+      sentiment_context: string;
+      evidence_metrics: string[];
+    }>;
+    holding_notes: Array<{
+      ticker: string;
+      note: string;
+      bull_case: string;
+      bear_case: string;
+      key_risks: string[];
+    }>;
+    client_briefing: string;
+    suggested_questions: string[];
+  };
+  ai_metadata?: {
+    status?: string;
+    provider?: string;
+    model?: string;
+    repair_model?: string;
+    repair_attempted?: boolean;
+    reason?: string;
+    generated_at?: string;
+  };
   portfolio: {
     id: number;
     name: string;

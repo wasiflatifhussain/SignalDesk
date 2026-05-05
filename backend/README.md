@@ -85,7 +85,11 @@ DATABASE_URL=postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldec
 REDIS_URL=redis://localhost:6379/0
 MARKET_DATA_PROVIDER=alpha_vantage
 ALPHA_VANTAGE_API_KEY=
+AI_PROVIDER=openrouter
+OPENROUTER_ENABLED=true
 OPENROUTER_API_KEY=
+OPENROUTER_REPORT_MODEL=qwen/qwen3.6-plus
+OPENROUTER_REPAIR_MODEL=qwen/qwen3.6-flash
 ```
 
 ## Phase 1 Portfolio API
@@ -283,7 +287,9 @@ That keeps unauthenticated API requests on the real-auth path.
 
 ## Phase 5 Report Data Pipeline
 
-Reports are deterministic before AI generation is added.
+Reports preserve deterministic evidence and add an OpenRouter-generated Phase 6A analysis when
+`OPENROUTER_API_KEY` is configured. If OpenRouter is disabled, missing, or returns invalid output,
+the backend stores a deterministic fallback analysis instead of failing the report.
 
 ```text
 POST /api/reports/run
@@ -291,8 +297,10 @@ GET /api/reports/{report_id}
 ```
 
 `POST /api/reports/run` loads the current user's portfolio, computes the existing risk snapshot,
-fetches Alpha Vantage `NEWS_SENTIMENT` per top-weighted holding, ranks news by relevance,
-sentiment, recency, and holding weight, then stores a structured `report_json` record.
+fetches provider news sentiment per top-weighted holding, ranks news by relevance, sentiment,
+recency, and holding weight, then stores a structured `report_json` record. Phase 6A sends that
+saved deterministic evidence to OpenRouter, validates the structured response with Pydantic, and
+stores the result under `report_json.ai_analysis`.
 
 News fetch settings:
 
@@ -321,6 +329,8 @@ The saved report includes:
 * Alpha Vantage news impact cards
 * holding-level notes
 * data coverage warnings
-* a Phase 6 client-briefing placeholder
+* AI executive summary, risk explanations, news impact explanations, holding notes, briefing, and
+  suggested questions under `report_json.ai_analysis`
+* AI generation metadata and fallback reason under `report_json.ai_metadata`
 
 Report access is user-scoped through `portfolios.user_id`. A user cannot load another user's report.

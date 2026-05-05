@@ -47,9 +47,9 @@ def _holding_notes(
         if recent_return is None:
             note = "Price history is incomplete, so recent-return context is unavailable."
         elif recent_return < 0:
-            note = "Recent price history shows a negative return over the available window."
+            note = "Recent return is negative over the available price-history window."
         else:
-            note = "Recent price history shows a positive return over the available window."
+            note = "Recent return is positive over the available price-history window."
         notes.append(
             {
                 "ticker": holding["ticker"],

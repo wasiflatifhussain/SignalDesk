@@ -96,6 +96,22 @@ export default function ReportPage() {
     const impacts = data?.news_impacts ?? [];
     return newsImpactView === "top10" ? impacts.slice(0, 10) : impacts;
   }, [data, newsImpactView]);
+  const aiAnalysis = data?.ai_analysis;
+  const aiNewsByKey = useMemo(() => {
+    const entries = new Map<string, NonNullable<typeof aiAnalysis>["news_impact_explanations"][number]>();
+    for (const item of aiAnalysis?.news_impact_explanations ?? []) {
+      if (item.source_url) entries.set(item.source_url, item);
+      entries.set(`${item.ticker}-${item.title}`, item);
+    }
+    return entries;
+  }, [aiAnalysis]);
+  const aiHoldingNotesByTicker = useMemo(() => {
+    const entries = new Map<string, NonNullable<typeof aiAnalysis>["holding_notes"][number]>();
+    for (const item of aiAnalysis?.holding_notes ?? []) {
+      entries.set(item.ticker, item);
+    }
+    return entries;
+  }, [aiAnalysis]);
   function metricTooltipProps(text: string) {
     return {
       onMouseEnter: (event: MouseEvent<HTMLElement>) =>
@@ -150,14 +166,14 @@ export default function ReportPage() {
           <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
             <div className="min-w-0">
               <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
-                Phase 5 Report
+                {aiAnalysis ? "AI Risk Report" : "Deterministic Risk Report"}
               </p>
               <h1 className="mt-4 max-w-4xl break-words text-3xl font-semibold sm:text-5xl">
                 Risk Analysis Report
               </h1>
               <p className="mt-4 max-w-3xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
                 Report generated {formatDate(report.generated_at)} from holdings, risk metrics,
-                company metadata, and ranked Alpha Vantage news.
+                company metadata, ranked news, and source-grounded analysis.
               </p>
             </div>
             <aside className="min-w-0 rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
@@ -182,6 +198,12 @@ export default function ReportPage() {
                     {data.risk.overall_label}
                   </dd>
                 </div>
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="text-muted">AI Status</dt>
+                  <dd className="text-right font-semibold capitalize">
+                    {data.ai_metadata?.status ?? "not available"}
+                  </dd>
+                </div>
               </dl>
             </aside>
           </section>
@@ -203,10 +225,74 @@ export default function ReportPage() {
             ))}
           </section>
 
+          {aiAnalysis ? (
+            <section className="rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 className="text-2xl font-semibold">Executive Summary</h2>
+                  <p className="mt-1 text-xs text-muted">
+                    {data.ai_metadata?.status === "generated"
+                      ? `Generated with ${report.ai_model ?? data.ai_metadata?.model ?? "configured model"}`
+                      : data.ai_metadata?.reason ?? "Using deterministic fallback analysis."}
+                  </p>
+                </div>
+                <span className={`w-fit rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${labelClass(aiAnalysis.executive_summary.risk_posture)}`}>
+                  {aiAnalysis.executive_summary.risk_posture}
+                </span>
+              </div>
+              <p className="mt-4 max-w-5xl text-sm leading-6 text-muted">
+                {aiAnalysis.executive_summary.summary}
+              </p>
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {aiAnalysis.executive_summary.key_takeaways.map((takeaway, index) => (
+                  <p
+                    key={`${takeaway}-${index}`}
+                    className="rounded-xl border border-line bg-background/60 p-3 text-sm leading-6"
+                  >
+                    {takeaway}
+                  </p>
+                ))}
+              </div>
+              {aiAnalysis.executive_summary.data_limitations.length > 0 ? (
+                <p className="mt-4 text-xs leading-5 text-muted">
+                  {aiAnalysis.executive_summary.data_limitations.join(" ")}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
           {data.risk.data_warnings.length > 0 ? (
             <section className="rounded-[1.25rem] border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
               <h2 className="font-semibold">Data Notes</h2>
               <p className="mt-2">{data.risk.data_warnings.join(" ")}</p>
+            </section>
+          ) : null}
+
+          {aiAnalysis?.risk_driver_explanations.length ? (
+            <section className="rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
+              <h2 className="text-2xl font-semibold">AI Risk Explanations</h2>
+              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                {aiAnalysis.risk_driver_explanations.map((driver) => (
+                  <article key={driver.driver_key} className="border-t border-line pt-4 first:border-t-0 lg:first:border-t">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <h3 className="font-semibold">{driver.title}</h3>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${labelClass(driver.severity)}`}>
+                        {driver.severity}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-muted">{driver.explanation}</p>
+                    {driver.supporting_evidence.length > 0 ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {driver.supporting_evidence.map((evidence, index) => (
+                          <span key={`${driver.driver_key}-${index}`} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                            {evidence}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
             </section>
           ) : null}
 
@@ -256,6 +342,12 @@ export default function ReportPage() {
                       key={`${item.ticker}-${item.url ?? item.title}-${index}`}
                       className="border-t border-line pt-4 first:border-t-0 first:pt-0"
                     >
+                      {(() => {
+                        const aiNews =
+                          (item.url ? aiNewsByKey.get(item.url) : undefined) ??
+                          aiNewsByKey.get(`${item.ticker}-${item.title}`);
+                        return (
+                          <>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <p className="font-mono text-xs font-semibold text-accent-dark">
@@ -294,9 +386,36 @@ export default function ReportPage() {
                           </MetricTerm>
                         </span>
                       </div>
-                      <p className="mt-2 text-sm leading-6 text-muted">
-                        {item.summary ?? "No summary available."}
-                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <p className="font-mono text-[11px] font-semibold uppercase text-accent-dark">
+                            {aiNews?.article_summary ? "AI news summary" : "Article summary"}
+                          </p>
+                          <p className="mt-1 text-sm leading-6 text-muted">
+                            {aiNews?.article_summary ?? item.summary ?? "No summary available."}
+                          </p>
+                        </div>
+                        {aiNews?.portfolio_impact ? (
+                        <div>
+                          <p className="font-mono text-[11px] font-semibold uppercase text-accent-dark">
+                            AI portfolio impact
+                          </p>
+                          <p className="mt-1 text-sm leading-6 text-muted">
+                            {aiNews.portfolio_impact}
+                          </p>
+                        </div>
+                        ) : null}
+                      {aiNews?.sentiment_context ? (
+                        <div>
+                          <p className="font-mono text-[11px] font-semibold uppercase text-accent-dark">
+                            Sentiment context
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-muted">
+                            {aiNews.sentiment_context}
+                          </p>
+                        </div>
+                      ) : null}
+                      </div>
                       {item.url ? (
                         <a
                           href={item.url}
@@ -307,6 +426,9 @@ export default function ReportPage() {
                           Open source
                         </a>
                       ) : null}
+                          </>
+                        );
+                      })()}
                     </article>
                   ))
                 )}
@@ -320,6 +442,10 @@ export default function ReportPage() {
                 <div className="grid gap-4">
                   {data.holding_notes.map((holding) => (
                     <article key={holding.ticker} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
+                      {(() => {
+                        const aiHolding = aiHoldingNotesByTicker.get(holding.ticker);
+                        return (
+                          <>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                         <h3 className="font-mono text-lg font-semibold">{holding.ticker}</h3>
                         <span className="text-sm text-muted">{formatPercent(holding.weight)}</span>
@@ -327,7 +453,22 @@ export default function ReportPage() {
                       <p className="mt-1 break-words text-sm text-muted">
                         {holding.company_name ?? "Company name unavailable"} / {holding.sector ?? "Unclassified"}
                       </p>
-                      <p className="mt-2 text-sm leading-6">{holding.note}</p>
+                      <p className="mt-2 text-sm leading-6">{aiHolding?.note ?? holding.note}</p>
+                      {aiHolding ? (
+                        <div className="mt-3 grid gap-2 text-xs leading-5 text-muted sm:grid-cols-2">
+                          <p>
+                            <span className="font-semibold text-foreground">Bull:</span>{" "}
+                            {aiHolding.bull_case}
+                          </p>
+                          <p>
+                            <span className="font-semibold text-foreground">Bear:</span>{" "}
+                            {aiHolding.bear_case}
+                          </p>
+                        </div>
+                      ) : null}
+                          </>
+                        );
+                      })()}
                     </article>
                   ))}
                 </div>
@@ -336,14 +477,16 @@ export default function ReportPage() {
           </section>
 
           <section className="min-w-0 rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
-            <h2 className="text-2xl font-semibold">Client Briefing</h2>
-            <p className="mt-3 max-w-4xl text-sm leading-6 text-muted">{data.client_briefing}</p>
+            <h2 className="text-2xl font-semibold">Client-Ready Briefing</h2>
+            <p className="mt-3 max-w-4xl text-sm leading-6 text-muted">
+              {aiAnalysis?.client_briefing ?? data.client_briefing}
+            </p>
             <p className="mt-3 break-words text-xs leading-5 text-muted">
               News fetched per top-weighted holding: {data.news_fetch?.requested_tickers?.join(", ") || "not recorded for this report"}.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {data.suggested_questions.map((question) => (
-                <span key={question} className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted">
+              {(aiAnalysis?.suggested_questions ?? data.suggested_questions).map((question, index) => (
+                <span key={`${question}-${index}`} className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted">
                   {question}
                 </span>
               ))}
