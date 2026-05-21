@@ -1,6 +1,6 @@
 import json
 import re
-from typing import Literal
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -29,6 +29,7 @@ class AIRiskDriverExplanation(BaseModel):
 
 
 class AINewsImpactExplanation(BaseModel):
+    news_id: str = Field(min_length=1, max_length=40)
     ticker: str = Field(min_length=1, max_length=12)
     title: str = Field(min_length=1, max_length=500)
     source_url: str | None = Field(default=None, max_length=2000)
@@ -54,7 +55,28 @@ class AIReportAnalysis(BaseModel):
     executive_summary: AIExecutiveSummary
     risk_driver_explanations: list[AIRiskDriverExplanation] = Field(min_length=1, max_length=6)
     news_impact_explanations: list[AINewsImpactExplanation] = Field(default_factory=list, max_length=15)
-    holding_notes: list[AIHoldingNote] = Field(default_factory=list, max_length=12)
+    holding_notes: list[AIHoldingNote] = Field(min_length=1, max_length=12)
+    client_briefing: str = Field(min_length=20, max_length=2400)
+    suggested_questions: list[str] = Field(min_length=2, max_length=6)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AINewsImpactAnalysis(BaseModel):
+    news_impact_explanations: list[AINewsImpactExplanation] = Field(default_factory=list, max_length=15)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AIHoldingNotesAnalysis(BaseModel):
+    holding_notes: list[AIHoldingNote] = Field(min_length=1, max_length=12)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AISynthesisAnalysis(BaseModel):
+    executive_summary: AIExecutiveSummary
+    risk_driver_explanations: list[AIRiskDriverExplanation] = Field(min_length=1, max_length=6)
     client_briefing: str = Field(min_length=20, max_length=2400)
     suggested_questions: list[str] = Field(min_length=2, max_length=6)
 
@@ -65,8 +87,23 @@ class ReportValidationError(ValueError):
     pass
 
 
+ValidatedReportModel = TypeVar("ValidatedReportModel", bound=BaseModel)
+
+
 def ai_report_json_schema() -> dict:
     return AIReportAnalysis.model_json_schema()
+
+
+def ai_news_impact_json_schema() -> dict:
+    return AINewsImpactAnalysis.model_json_schema()
+
+
+def ai_holding_notes_json_schema() -> dict:
+    return AIHoldingNotesAnalysis.model_json_schema()
+
+
+def ai_synthesis_json_schema() -> dict:
+    return AISynthesisAnalysis.model_json_schema()
 
 
 def _extract_json_object(content: str) -> str:
@@ -86,13 +123,29 @@ def _extract_json_object(content: str) -> str:
     raise ReportValidationError("AI response did not contain a JSON object.")
 
 
-def parse_ai_report_analysis(content: str) -> AIReportAnalysis:
+def parse_ai_model(content: str, model: type[ValidatedReportModel]) -> ValidatedReportModel:
     try:
         payload = json.loads(_extract_json_object(content))
     except json.JSONDecodeError as exc:
         raise ReportValidationError(f"AI response was not valid JSON: {exc}") from exc
 
     try:
-        return AIReportAnalysis.model_validate(payload)
+        return model.model_validate(payload)
     except ValidationError as exc:
         raise ReportValidationError(f"AI response failed schema validation: {exc}") from exc
+
+
+def parse_ai_report_analysis(content: str) -> AIReportAnalysis:
+    return parse_ai_model(content, AIReportAnalysis)
+
+
+def parse_ai_news_impact_analysis(content: str) -> AINewsImpactAnalysis:
+    return parse_ai_model(content, AINewsImpactAnalysis)
+
+
+def parse_ai_holding_notes_analysis(content: str) -> AIHoldingNotesAnalysis:
+    return parse_ai_model(content, AIHoldingNotesAnalysis)
+
+
+def parse_ai_synthesis_analysis(content: str) -> AISynthesisAnalysis:
+    return parse_ai_model(content, AISynthesisAnalysis)

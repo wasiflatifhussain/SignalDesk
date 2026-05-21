@@ -7,11 +7,71 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models import Portfolio, Report, ReportSource
 from app.services.ai import AICompletionRequest, AIProviderError, get_ai_provider
+from app.services.ai.types import AICompletionResponse, AIMessage
 from app.services.report_context_builder import build_report_context
-from app.services.report_prompt_builder import build_report_generation_messages, build_report_repair_messages
-from app.services.report_validator import ReportValidationError, parse_ai_report_analysis
+from app.services.report_prompt_builder import (
+    build_holding_notes_messages,
+    build_news_impact_messages,
+    build_report_synthesis_messages,
+    build_stage_repair_messages,
+)
+from app.services.report_validator import (
+    ReportValidationError,
+    ai_holding_notes_json_schema,
+    ai_news_impact_json_schema,
+    ai_synthesis_json_schema,
+    parse_ai_holding_notes_analysis,
+    parse_ai_news_impact_analysis,
+    parse_ai_synthesis_analysis,
+)
 
 logger = get_logger(__name__)
+
+
+def _deterministic_news_impact(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "news_id": item.get("news_id") or "unknown",
+        "ticker": item.get("ticker", "UNKNOWN"),
+        "title": item.get("title", "News item"),
+        "source_url": item.get("url"),
+        "portfolio_impact": (
+            "This item was ranked by deterministic portfolio relevance using the holding weight, "
+            "ticker relevance, sentiment exposure, negative sentiment exposure, and recency. "
+            f"Sentiment label: {item.get('sentiment_label')}; holding weight: "
+            f"{item.get('holding_weight')}; news risk score: {item.get('news_risk_score')}."
+        ),
+        "evidence_metrics": [
+            f"Holding weight: {item.get('holding_weight')}",
+            f"Portfolio relevance score: {item.get('portfolio_relevance_score')}",
+            f"Negative sentiment exposure: {item.get('negative_sentiment_exposure')}",
+        ],
+    }
+
+
+def _deterministic_holding_note(holding: dict[str, Any]) -> dict[str, Any]:
+    ticker = holding.get("ticker", "UNKNOWN")
+    return {
+        "ticker": ticker,
+        "note": (
+            f"{ticker} has portfolio weight {holding.get('weight')}, unrealized P/L percentage "
+            f"{holding.get('unrealized_pl_pct')}, and recent return {holding.get('recent_return')}. "
+            f"{holding.get('note') or 'This note is based on available holding statistics.'}"
+        ),
+        "bull_case": (
+            "Positive context should be evaluated using the holding's weight, recent return, "
+            "unrealized P/L, and any related ranked news."
+        ),
+        "bear_case": (
+            "Risk context should be monitored through concentration, price-history coverage, "
+            "unrealized P/L, and any negative related news exposure."
+        ),
+        "key_risks": [
+            "Position concentration",
+            "Market-data coverage",
+        ],
+        "monitoring_point": "Monitor position weight, recent-return changes, and new ranked news for this ticker.",
+        "evidence_used": ["holding_stats"],
+    }
 
 
 def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str, Any]:
@@ -52,43 +112,8 @@ def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str,
             }
             for driver in drivers[:6]
         ],
-        "news_impact_explanations": [
-            {
-                "ticker": item.get("ticker", "UNKNOWN"),
-                "title": item.get("title", "News item"),
-                "source_url": item.get("url"),
-                "portfolio_impact": (
-                    "This item was ranked by deterministic portfolio relevance using the holding "
-                    "weight, ticker relevance, sentiment exposure, and recency. "
-                    f"Sentiment label: {item.get('sentiment_label')}; news risk score: "
-                    f"{item.get('news_risk_score')}."
-                ),
-                "evidence_metrics": [
-                    f"Holding weight: {item.get('holding_weight')}",
-                    f"Portfolio relevance score: {item.get('portfolio_relevance_score')}",
-                    f"Negative sentiment exposure: {item.get('negative_sentiment_exposure')}",
-                ],
-            }
-            for item in news_impacts[:10]
-        ],
-        "holding_notes": [
-            {
-                "ticker": holding.get("ticker", "UNKNOWN"),
-                "note": holding.get("note")
-                or "This holding note is based on deterministic portfolio context.",
-                "bull_case": "Positive context should be evaluated against the available holding weight, recent-return, and news evidence.",
-                "bear_case": "Risk context should be monitored through concentration, price-history coverage, and any negative news exposure.",
-                "key_risks": [
-                    "Portfolio concentration",
-                    "Market-data coverage limitations",
-                ],
-                "monitoring_point": (
-                    "Monitor position weight, recent-return changes, and any new ranked news for this ticker."
-                ),
-                "evidence_used": ["holding_stats"],
-            }
-            for holding in holding_notes[:12]
-        ],
+        "news_impact_explanations": [_deterministic_news_impact(item) for item in news_impacts[:10]],
+        "holding_notes": [_deterministic_holding_note(holding) for holding in holding_notes[:12]],
         "client_briefing": (
             "Use this report as a monitoring readout rather than an investment recommendation. "
             "Start with the highest-severity deterministic risk drivers, then review ranked news "
@@ -101,6 +126,117 @@ def _fallback_ai_analysis(report_json: dict[str, Any], reason: str) -> dict[str,
             "Where is market data incomplete or stale?",
         ],
     }
+
+
+def _complete_news_impacts(report_json: dict[str, Any], ai_news_impacts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    expected_items = report_json.get("news_impacts", [])
+    existing_by_id = {
+        item.get("news_id"): item
+        for item in ai_news_impacts
+        if isinstance(item, dict) and item.get("news_id")
+    }
+    completed = []
+    missing_ids = []
+    for index, news_item in enumerate(expected_items[:15]):
+        news_id = news_item.get("news_id") or f"news_{index + 1}"
+        existing = existing_by_id.get(news_id)
+        if existing is not None:
+            completed.append(existing)
+        else:
+            missing_ids.append(news_id)
+            completed.append(_deterministic_news_impact({**news_item, "news_id": news_id}))
+    if missing_ids:
+        logger.warning("AI news impacts missing; deterministic fallbacks added news_ids=%s", ",".join(missing_ids))
+    return completed
+
+
+def _complete_holding_notes(report_json: dict[str, Any], ai_holding_notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    expected_items = report_json.get("holding_notes", [])
+    existing_by_ticker = {
+        str(item.get("ticker", "")).upper(): item
+        for item in ai_holding_notes
+        if isinstance(item, dict) and item.get("ticker")
+    }
+    completed = []
+    missing_tickers = []
+    for holding in expected_items[:12]:
+        ticker = str(holding.get("ticker", "")).upper()
+        existing = existing_by_ticker.get(ticker)
+        if existing is not None:
+            completed.append(existing)
+        else:
+            missing_tickers.append(ticker or "UNKNOWN")
+            completed.append(_deterministic_holding_note(holding))
+    if missing_tickers:
+        logger.warning("AI holding notes missing; deterministic fallbacks added tickers=%s", ",".join(missing_tickers))
+    return completed
+
+
+def _stage_repair_context(report_json: dict[str, Any], stage_payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    context = {
+        "portfolio": report_json.get("portfolio", {}),
+        "risk": report_json.get("risk", {}),
+        "news_impacts": report_json.get("news_impacts", [])[:15],
+        "holding_notes": report_json.get("holding_notes", [])[:12],
+    }
+    if stage_payload:
+        context["stage_payload"] = stage_payload
+    return context
+
+
+def _complete_stage(
+    *,
+    provider: Any,
+    stage: str,
+    messages: list[AIMessage],
+    parser: Any,
+    json_schema: dict[str, Any],
+    report_json: dict[str, Any],
+    stage_payload: dict[str, Any] | None = None,
+) -> tuple[Any, AICompletionResponse, AICompletionResponse | None]:
+    settings = get_settings()
+    logger.info("AI %s stage started model=%s", stage, settings.openrouter_report_model)
+    response = provider.complete(
+        AICompletionRequest(
+            model=settings.openrouter_report_model,
+            messages=messages,
+            temperature=settings.openrouter_temperature,
+            max_tokens=settings.openrouter_max_tokens,
+        )
+    )
+    try:
+        parsed = parser(response.content)
+        logger.info("AI %s stage succeeded model=%s", stage, response.model)
+        return parsed, response, None
+    except ReportValidationError as validation_error:
+        logger.warning(
+            "AI %s stage validation failed; attempting repair model=%s error=%s",
+            stage,
+            settings.openrouter_repair_model,
+            validation_error,
+        )
+        repair_response = provider.complete(
+            AICompletionRequest(
+                model=settings.openrouter_repair_model,
+                messages=build_stage_repair_messages(
+                    stage=stage,
+                    invalid_content=response.content,
+                    validation_error=str(validation_error),
+                    json_schema=json_schema,
+                    report_context=_stage_repair_context(report_json, stage_payload),
+                ),
+                temperature=0,
+                max_tokens=settings.openrouter_max_tokens,
+            )
+        )
+        parsed = parser(repair_response.content)
+        logger.info(
+            "AI %s stage repair succeeded report_model=%s repair_model=%s",
+            stage,
+            response.model,
+            repair_response.model,
+        )
+        return parsed, response, repair_response
 
 
 def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], str | None, str | None]:
@@ -135,73 +271,85 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
         )
 
     provider = get_ai_provider()
-    request = AICompletionRequest(
-        model=settings.openrouter_report_model,
-        messages=build_report_generation_messages(report_json),
-        temperature=settings.openrouter_temperature,
-        max_tokens=settings.openrouter_max_tokens,
-    )
-
     repair_attempted = False
     try:
-        logger.info("AI report generation started model=%s", settings.openrouter_report_model)
-        response = provider.complete(request)
-        try:
-            analysis = parse_ai_report_analysis(response.content)
-        except ReportValidationError as validation_error:
-            repair_attempted = True
-            logger.warning(
-                "AI report validation failed; attempting repair model=%s error=%s",
-                settings.openrouter_repair_model,
-                validation_error,
-            )
-            repair_response = provider.complete(
-                AICompletionRequest(
-                    model=settings.openrouter_repair_model,
-                    messages=build_report_repair_messages(
-                        invalid_content=response.content,
-                        validation_error=str(validation_error),
-                        report_json=report_json,
-                    ),
-                    temperature=0,
-                    max_tokens=settings.openrouter_max_tokens,
-                )
-            )
-            analysis = parse_ai_report_analysis(repair_response.content)
-            logger.info(
-                "AI report repair succeeded report_model=%s repair_model=%s",
-                response.model,
-                repair_response.model,
-            )
-            return (
-                analysis.model_dump(mode="json"),
-                {
-                    "status": "generated",
-                    "provider": repair_response.provider,
-                    "model": response.model,
-                    "repair_model": repair_response.model,
-                    "repair_attempted": True,
-                    "generated_at": generated_at,
-                    "raw_metadata": response.raw_metadata,
-                    "repair_raw_metadata": repair_response.raw_metadata,
-                },
-                repair_response.provider,
-                response.model,
-            )
+        news_stage, news_response, news_repair_response = _complete_stage(
+            provider=provider,
+            stage="news_impact",
+            messages=build_news_impact_messages(report_json),
+            parser=parse_ai_news_impact_analysis,
+            json_schema=ai_news_impact_json_schema(),
+            report_json=report_json,
+        )
+        repair_attempted = repair_attempted or news_repair_response is not None
+        news_impacts = _complete_news_impacts(
+            report_json,
+            news_stage.model_dump(mode="json")["news_impact_explanations"],
+        )
 
-        logger.info("AI report generation succeeded model=%s", response.model)
+        holding_stage, holding_response, holding_repair_response = _complete_stage(
+            provider=provider,
+            stage="holding_notes",
+            messages=build_holding_notes_messages(report_json, news_impacts),
+            parser=parse_ai_holding_notes_analysis,
+            json_schema=ai_holding_notes_json_schema(),
+            report_json=report_json,
+            stage_payload={"news_impact_explanations": news_impacts},
+        )
+        repair_attempted = repair_attempted or holding_repair_response is not None
+        holding_notes = _complete_holding_notes(
+            report_json,
+            holding_stage.model_dump(mode="json")["holding_notes"],
+        )
+
+        synthesis_stage, synthesis_response, synthesis_repair_response = _complete_stage(
+            provider=provider,
+            stage="synthesis",
+            messages=build_report_synthesis_messages(report_json, news_impacts, holding_notes),
+            parser=parse_ai_synthesis_analysis,
+            json_schema=ai_synthesis_json_schema(),
+            report_json=report_json,
+            stage_payload={
+                "news_impact_explanations": news_impacts,
+                "holding_notes": holding_notes,
+            },
+        )
+        repair_attempted = repair_attempted or synthesis_repair_response is not None
+        synthesis = synthesis_stage.model_dump(mode="json")
+        analysis = {
+            **synthesis,
+            "news_impact_explanations": news_impacts,
+            "holding_notes": holding_notes,
+        }
+        repair_models = [
+            response.model
+            for response in [news_repair_response, holding_repair_response, synthesis_repair_response]
+            if response is not None
+        ]
+        logger.info("AI staged report generation succeeded model=%s", synthesis_response.model)
         return (
-            analysis.model_dump(mode="json"),
+            analysis,
             {
                 "status": "generated",
-                "provider": response.provider,
-                "model": response.model,
+                "provider": synthesis_response.provider,
+                "model": synthesis_response.model,
+                "stage": "phase_6a_5_staged",
+                "stage_models": {
+                    "news_impact": news_response.model,
+                    "holding_notes": holding_response.model,
+                    "synthesis": synthesis_response.model,
+                },
+                "repair_models": repair_models,
                 "repair_attempted": repair_attempted,
                 "generated_at": generated_at,
-                "raw_metadata": response.raw_metadata,
+                "raw_metadata": {
+                    "news_impact": news_response.raw_metadata,
+                    "holding_notes": holding_response.raw_metadata,
+                    "synthesis": synthesis_response.raw_metadata,
+                },
             },
-            response.provider,
-            response.model,
+            synthesis_response.provider,
+            synthesis_response.model,
         )
     except (AIProviderError, ReportValidationError) as exc:
         reason = str(exc)

@@ -77,10 +77,11 @@ def _holding_notes(
 
 def _news_impacts(news_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     impacts = []
-    for item in news_items:
+    for index, item in enumerate(news_items):
         primary_match = item["matched_tickers"][0]
         impacts.append(
             {
+                "news_id": f"news_{index + 1}",
                 "ticker": primary_match["ticker"],
                 "title": item["title"],
                 "url": item["url"],

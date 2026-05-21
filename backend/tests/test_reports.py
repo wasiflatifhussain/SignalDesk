@@ -380,7 +380,17 @@ def test_parse_ai_report_analysis_validates_structured_json() -> None:
             }
           ],
           "news_impact_explanations": [],
-          "holding_notes": [],
+          "holding_notes": [
+            {
+              "ticker": "AAA",
+              "note": "AAA is a meaningful holding based on the supplied report evidence.",
+              "bull_case": "Positive context is supported by available holding evidence.",
+              "bear_case": "Risk context should be monitored using the supplied metrics.",
+              "key_risks": ["Concentration"],
+              "monitoring_point": "Monitor the holding weight and recent return.",
+              "evidence_used": ["holding_stats"]
+            }
+          ],
           "client_briefing": "This briefing summarizes the deterministic report evidence without investment advice.",
           "suggested_questions": ["What is driving risk?", "Which data is incomplete?"]
         }

@@ -100,6 +100,7 @@ export default function ReportPage() {
   const aiNewsByKey = useMemo(() => {
     const entries = new Map<string, NonNullable<typeof aiAnalysis>["news_impact_explanations"][number]>();
     for (const item of aiAnalysis?.news_impact_explanations ?? []) {
+      if (item.news_id) entries.set(item.news_id, item);
       if (item.source_url) entries.set(item.source_url, item);
       entries.set(`${item.ticker}-${item.title}`, item);
     }
@@ -344,6 +345,7 @@ export default function ReportPage() {
                     >
                       {(() => {
                         const aiNews =
+                          (item.news_id ? aiNewsByKey.get(item.news_id) : undefined) ??
                           (item.url ? aiNewsByKey.get(item.url) : undefined) ??
                           aiNewsByKey.get(`${item.ticker}-${item.title}`);
                         return (

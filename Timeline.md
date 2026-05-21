@@ -455,6 +455,49 @@ Improve AI report quality with an optional generate-review-revise workflow acros
 
 ---
 
+# Phase 6C: AI Report Quality Evaluation
+
+## Goal
+
+Validate report quality across varied portfolio shapes before building the report copilot on top of
+the generated report JSON.
+
+## Scope
+
+* Manual and/or scripted test portfolios.
+* Different concentration, diversification, sector, P/L, volatility, drawdown, and news-coverage cases.
+* Compare AI output against deterministic evidence.
+* Track prompt/model failures and quality regressions.
+
+## Test Portfolio Combos
+
+* Highly concentrated single-name portfolio.
+* Balanced diversified portfolio.
+* Portfolio with one large loser and several small winners.
+* Portfolio with one large winner and several weak holdings.
+* Portfolio with limited historical price coverage.
+* Portfolio with no/limited news coverage.
+* Portfolio with mixed bullish/bearish news across top holdings.
+* Portfolio with stale market/news data fallback.
+
+## Evaluation Checklist
+
+* Executive summary reflects the whole report, not only the largest ticker.
+* Client briefing adds monitoring context without inventing facts.
+* Risk explanations align with deterministic labels and values.
+* News impact explanations preserve source URLs and do not summarize beyond provider summaries.
+* Holding notes use financial stats and only related `news_id` evidence.
+* AI does not give buy/sell/hold advice.
+* Fallback behavior is clear when AI, market data, or news data fails.
+
+## Success Criteria
+
+* Reports remain schema-valid across test portfolios.
+* AI output stays grounded in deterministic evidence.
+* Known weak cases are documented before Phase 7 starts.
+
+---
+
 # Phase 7: Report Copilot
 
 ## Goal

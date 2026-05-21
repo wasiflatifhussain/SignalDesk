@@ -111,6 +111,7 @@ export type ReportJson = {
       supporting_evidence: string[];
     }>;
     news_impact_explanations: Array<{
+      news_id?: string;
       ticker: string;
       title: string;
       source_url: string | null;
@@ -170,6 +171,7 @@ export type ReportJson = {
     ranked_limit: number;
   };
   news_impacts: Array<{
+    news_id?: string;
     ticker: string;
     title: string;
     url: string | null;
