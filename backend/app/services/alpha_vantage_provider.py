@@ -7,11 +7,13 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
-from app.services.providers.types import ProviderError
+from app.core.logging import get_logger
 from app.services.cache import get_json, set_json
+from app.services.providers.types import ProviderError
 from app.services.rate_limiter import wait_for_rate_limit_slot
 
 settings = get_settings()
+logger = get_logger(__name__)
 
 ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
 
@@ -60,9 +62,12 @@ def _provider_error(message: Any) -> MarketDataError:
 def _request(function: str, cache_key: str, ttl_seconds: int, **params: str) -> dict[str, Any]:
     cached = get_json(cache_key)
     if isinstance(cached, dict):
+        logger.debug("Alpha Vantage cache hit function=%s cache_key=%s", function, cache_key)
         return cached
 
     query = {"function": function, "apikey": _require_api_key(), **params}
+    safe_params = {key: value for key, value in params.items() if key != "apikey"}
+    logger.info("Alpha Vantage request function=%s params=%s", function, safe_params)
     _respect_free_tier_burst_limit()
     try:
         with httpx.Client(timeout=20) as client:
@@ -70,16 +75,21 @@ def _request(function: str, cache_key: str, ttl_seconds: int, **params: str) -> 
             response.raise_for_status()
             data = response.json()
     except httpx.HTTPError as exc:
+        logger.warning("Alpha Vantage HTTP request failed function=%s error=%s", function, exc)
         raise MarketDataError("Alpha Vantage request failed.", code="provider_unavailable") from exc
 
     if "Error Message" in data:
+        logger.warning("Alpha Vantage returned error function=%s", function)
         raise _provider_error(data["Error Message"])
     if "Note" in data:
+        logger.warning("Alpha Vantage returned rate/provider note function=%s", function)
         raise _provider_error(data["Note"])
     if "Information" in data:
+        logger.warning("Alpha Vantage returned provider information function=%s", function)
         raise _provider_error(data["Information"])
 
     set_json(cache_key, data, ttl_seconds)
+    logger.info("Alpha Vantage response cached function=%s ttl_seconds=%s", function, ttl_seconds)
     return data
 
 

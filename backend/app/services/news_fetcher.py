@@ -5,8 +5,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.logging import get_logger
 from app.models import NewsArticle, NewsArticleTicker
 from app.services.providers import ProviderError, get_market_data_provider
+
+logger = get_logger(__name__)
 
 
 def _now() -> datetime:
@@ -130,8 +133,15 @@ def _refresh_ticker_news(
 ) -> tuple[int, str | None]:
     provider = get_market_data_provider()
     try:
+        logger.info(
+            "Refreshing news ticker=%s provider=%s fetch_limit=%s",
+            ticker,
+            provider.name,
+            fetch_limit,
+        )
         articles = provider.get_news_sentiment([ticker], limit=fetch_limit)
     except ProviderError as exc:
+        logger.warning("News refresh failed ticker=%s provider=%s code=%s", ticker, provider.name, exc.code)
         return 0, f"{ticker} news refresh failed because {exc}"
 
     stored = 0
@@ -139,6 +149,7 @@ def _refresh_ticker_news(
         if _upsert_article(db, provider_name, article_data) is not None:
             stored += 1
     db.commit()
+    logger.info("News refreshed ticker=%s stored=%s provider=%s", ticker, stored, provider.name)
     return stored, None
 
 
@@ -153,6 +164,13 @@ def fetch_portfolio_news(
     warnings: list[str] = []
     seen_urls: set[str] = set()
     provider_name = get_market_data_provider().name
+    logger.info(
+        "Fetching portfolio news tickers=%s provider=%s max_age_days=%s min_articles=%s",
+        ",".join(tickers),
+        provider_name,
+        max_age_days,
+        min_articles_per_ticker,
+    )
 
     for ticker in tickers:
         symbol = ticker.upper()
@@ -166,6 +184,12 @@ def fetch_portfolio_news(
         )
 
         if len(db_articles) < min_articles_per_ticker:
+            logger.info(
+                "Insufficient fresh cached news ticker=%s cached=%s required=%s",
+                symbol,
+                len(db_articles),
+                min_articles_per_ticker,
+            )
             _, warning = _refresh_ticker_news(db, provider_name, symbol, fetch_limit)
             if warning:
                 stale_articles = _db_articles_for_ticker(
@@ -177,9 +201,11 @@ def fetch_portfolio_news(
                     fresh_only=False,
                 )
                 if stale_articles:
+                    logger.warning("Using stale cached news ticker=%s stale_count=%s", symbol, len(stale_articles))
                     warnings.append(f"{warning}; using cached news for {symbol}.")
                     db_articles = stale_articles
                 else:
+                    logger.warning("No cached news fallback ticker=%s", symbol)
                     warnings.append(warning)
                     continue
             else:
@@ -193,6 +219,12 @@ def fetch_portfolio_news(
                 )
 
         if len(db_articles) < min_articles_per_ticker:
+            logger.warning(
+                "Limited recent news ticker=%s available=%s required=%s",
+                symbol,
+                len(db_articles),
+                min_articles_per_ticker,
+            )
             warnings.append(
                 f"Only {len(db_articles)} recent news articles available for {symbol}."
             )
@@ -203,4 +235,5 @@ def fetch_portfolio_news(
             seen_urls.add(article.url)
             articles.append(_article_to_dict(article, symbol))
 
+    logger.info("Portfolio news ready articles=%s warnings=%s", len(articles), len(warnings))
     return articles, warnings

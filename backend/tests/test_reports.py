@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.dependencies import get_current_user
+from app.core.config import get_settings
 from app.db.session import Base, get_db
 from app.main import app
 from app.models import Holding, MarketQuote, NewsArticle, NewsArticleTicker, Portfolio, Report, User
 from app.services import news_fetcher
 from app.services.news_ranker import rank_news
+from app.services.report_validator import parse_ai_report_analysis
 
 engine = create_engine(
     "sqlite+pysqlite:///:memory:",
@@ -36,6 +38,7 @@ client = TestClient(app)
 
 
 def setup_function() -> None:
+    get_settings.cache_clear()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     app.dependency_overrides[get_db] = override_get_db
@@ -44,6 +47,7 @@ def setup_function() -> None:
 
 def teardown_function() -> None:
     app.dependency_overrides.pop(get_current_user, None)
+    get_settings.cache_clear()
 
 
 def _seed_user_portfolio(db: Session) -> tuple[User, Portfolio]:
@@ -76,7 +80,9 @@ def _seed_user_portfolio(db: Session) -> tuple[User, Portfolio]:
     return user, portfolio
 
 
-def test_run_report_creates_completed_report() -> None:
+def test_run_report_creates_completed_report(monkeypatch) -> None:
+    monkeypatch.setenv("OPENROUTER_ENABLED", "false")
+    get_settings.cache_clear()
     with TestingSessionLocal() as db:
         _, portfolio = _seed_user_portfolio(db)
 
@@ -95,6 +101,15 @@ def test_run_report_creates_completed_report() -> None:
         assert report.report_json["risk"]["drivers"]
         assert report.report_json["news_fetch"]["strategy"] == "db_cached_per_top_weighted_ticker"
         assert report.report_json["news_fetch"]["requested_tickers"] == ["AAA"]
+        assert report.report_json["schema_version"] == "phase_6a_ai_report_v1"
+        assert report.report_json["ai_metadata"]["status"] == "fallback"
+        assert report.report_json["ai_analysis"]["executive_summary"]["risk_posture"] in {
+            "low",
+            "moderate",
+            "elevated",
+            "high",
+            "unavailable",
+        }
 
 
 def test_read_report_denies_cross_user_access() -> None:
@@ -343,3 +358,44 @@ def test_rank_news_caps_items_per_query_ticker() -> None:
 
     assert [item["query_ticker"] for item in ranked].count("AAA") == 3
     assert [item["query_ticker"] for item in ranked].count("BBB") == 1
+
+
+def test_parse_ai_report_analysis_validates_structured_json() -> None:
+    analysis = parse_ai_report_analysis(
+        """
+        {
+          "executive_summary": {
+            "summary": "The portfolio has moderate deterministic risk based on the supplied evidence.",
+            "key_takeaways": ["Concentration matters.", "News evidence is available."],
+            "risk_posture": "moderate",
+            "data_limitations": []
+          },
+          "risk_driver_explanations": [
+            {
+              "driver_key": "largest_holding",
+              "title": "Largest Holding Concentration",
+              "severity": "moderate",
+              "explanation": "The largest holding is a meaningful driver of portfolio risk.",
+              "supporting_evidence": ["Largest holding concentration was supplied by the backend."]
+            }
+          ],
+          "news_impact_explanations": [],
+          "holding_notes": [
+            {
+              "ticker": "AAA",
+              "note": "AAA is a meaningful holding based on the supplied report evidence.",
+              "bull_case": "Positive context is supported by available holding evidence.",
+              "bear_case": "Risk context should be monitored using the supplied metrics.",
+              "key_risks": ["Concentration"],
+              "monitoring_point": "Monitor the holding weight and recent return.",
+              "evidence_used": ["holding_stats"]
+            }
+          ],
+          "client_briefing": "This briefing summarizes the deterministic report evidence without investment advice.",
+          "suggested_questions": ["What is driving risk?", "Which data is incomplete?"]
+        }
+        """
+    )
+
+    assert analysis.executive_summary.risk_posture == "moderate"
+    assert analysis.risk_driver_explanations[0].driver_key == "largest_holding"

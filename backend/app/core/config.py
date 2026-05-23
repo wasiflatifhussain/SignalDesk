@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "SignalDesk API"
     app_env: str = "development"
+    log_level: str = "INFO"
     database_url: str = "postgresql+psycopg://signaldeck:signaldeck@localhost:5432/signaldeck"
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -36,7 +37,19 @@ class Settings(BaseSettings):
     supabase_project_url: str | None = None
     supabase_jwt_issuer: str | None = None
     supabase_jwt_audience: str = "authenticated"
+    ai_provider: str = "openrouter"
+    openrouter_enabled: bool = True
     openrouter_api_key: str | None = None
+    openrouter_report_model: str = "qwen/qwen3.6-plus"
+    openrouter_repair_model: str = "qwen/qwen3.6-flash"
+    openrouter_use_review_pass: bool = False
+    openrouter_review_model: str = "deepseek/deepseek-r1"
+    openrouter_review_max_tokens: int = 2500
+    openrouter_temperature: float = 0.2
+    openrouter_max_tokens: int = 4000
+    openrouter_request_timeout_seconds: float = 60
+    openrouter_site_url: str = "http://localhost:3000"
+    openrouter_app_title: str = "SignalDesk"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AppNav } from "@/components/app-nav";
 import { AuthGate } from "@/components/auth";
 import { listReports, ReportListItem } from "@/lib/api";
+import { setLatestReportId } from "@/lib/latest-report";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -71,6 +72,10 @@ function ReportsList() {
   }, []);
 
   const latestReport = useMemo(() => reports[0] ?? null, [reports]);
+
+  useEffect(() => {
+    if (latestReport) setLatestReportId(latestReport.id);
+  }, [latestReport]);
 
   if (isLoading) {
     return (

@@ -339,9 +339,9 @@ Replace placeholder report content with one OpenRouter-generated structured anal
 
 ## Model Plan
 
-* Primary report model: Gemini Pro-class model through OpenRouter.
+* Primary report model: Qwen Plus-class model through OpenRouter.
 * Repair model: Qwen Flash-class model through OpenRouter.
-* Keep model names configurable with environment variables so Gemini, Qwen, or DeepSeek can be swapped without code changes.
+* Keep model names configurable with environment variables so Qwen, DeepSeek, Gemini, or another OpenRouter model can be swapped without code changes.
 
 ## AI-Generated Sections
 
@@ -359,12 +359,40 @@ Replace placeholder report content with one OpenRouter-generated structured anal
 * Build `report_validator.py`.
 * Build `report_prompt_builder.py` or equivalent prompt construction helper.
 * Create structured report generation prompt that treats saved report JSON as the source of truth.
+* Phase 6A Option A: harden the single prompt so executive summary, risk explanations, client briefing, and holding notes explicitly use available news/sentiment evidence where relevant.
+* Require executive summary to mention both one portfolio/risk metric and one news/sentiment theme when news exists.
+* Require client briefing to synthesize financial/risk context, news/sentiment context, and monitoring priorities without repeating earlier sections.
+* Require risk explanations to reference news only when it reinforces the specific risk driver.
 * Include Phase 5 sentiment fields in the prompt: ticker sentiment score/label, relevance score, holding weight, sentiment exposure, negative sentiment exposure, and news risk score.
 * Validate AI response with Pydantic.
 * Retry once with a repair prompt if output is invalid.
 * Store AI-generated analysis under `report_json.ai_analysis` in PostgreSQL while preserving deterministic Phase 5 evidence.
 * Store AI provider/model metadata.
 * Add safe deterministic fallback when the OpenRouter call fails.
+
+## Phase 6A.5: Optional Two-Stage Synthesis Upgrade
+
+If Option A still produces generic report sections, add a two-stage single-provider flow before
+Phase 6B multi-model review.
+
+Pipeline:
+
+```text
+deterministic evidence
+-> evidence synthesis pass
+-> final report generation pass
+-> Pydantic validation and repair
+```
+
+The synthesis pass should produce compact intermediate JSON such as:
+
+* portfolio-level implications
+* news/sentiment themes with supporting `news_id` values
+* holding-level synthesis using financial stats and related news IDs
+* data limitations and monitoring priorities
+
+The final report prompt should use deterministic evidence plus the synthesis JSON to generate the
+same `ai_analysis` schema. This improves output quality without jumping to many independent prompts.
 
 ## Frontend Tasks
 
@@ -387,43 +415,85 @@ Replace placeholder report content with one OpenRouter-generated structured anal
 
 ---
 
-# Phase 6B: Optional Multi-Model Report Review
+# Phase 6B: Optional Report Confidence Audit
 
 ## Goal
 
-Improve AI report quality with an optional generate-review-revise workflow across multiple OpenRouter models.
+Add a non-mutating report confidence/audit pass after the staged AI report is generated.
 
 ## Scope
 
-* Optional review pass after Phase 6A generation.
-* Critic/reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, and citation/source usage.
-* Optional revision prompt that produces final validated `ai_analysis` JSON.
-* Configurable model roles for Gemini, Qwen, and DeepSeek.
-* Store review metadata for transparency and debugging.
+* Optional DeepSeek review pass after Phase 6A.5 generation.
+* Reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, advice-like language, and overstatement of small holdings.
+* Store confidence score, strengths, skeptical points, unsupported/weak claims, missing context, and follow-up questions under `report_json.ai_review`.
+* Preserve the original `report_json.ai_analysis`; this phase does not rewrite the report.
+* Store review metadata for transparency and debugging under `report_json.ai_metadata.review`.
 
 ## Recommended Model Roles
 
-* Generator: Gemini Pro-class model for polished report writing and long-context reasoning.
-* Reviewer: Qwen or DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
-* Reviser: Gemini Pro-class or Qwen Plus-class model to produce final schema-valid JSON.
+* Generator: Qwen Plus-class model for structured report writing and evidence-grounded synthesis.
+* Reviewer: DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
 * Repair: Qwen Flash-class model for JSON repair only.
 
 ## Backend Tasks
 
 * Add `OPENROUTER_USE_REVIEW_PASS`.
-* Add `OPENROUTER_REVIEW_MODEL` and `OPENROUTER_REVISION_MODEL`.
+* Add `OPENROUTER_REVIEW_MODEL` and `OPENROUTER_REVIEW_MAX_TOKENS`.
 * Build review prompt that compares `ai_analysis` against deterministic Phase 5 evidence.
-* Build revision prompt that uses the original evidence plus reviewer findings.
-* Validate revised output with the same Pydantic schema.
-* Store review findings and model metadata under `report_json.ai_metadata`.
-* Fall back to the Phase 6A output if review/revision fails.
+* Validate review output with a dedicated Pydantic schema.
+* Store review findings under `report_json.ai_review`.
+* Store review model/status metadata under `report_json.ai_metadata.review`.
+* Continue returning the normal Phase 6A.5 report if the review pass fails.
 
 ## Success Criteria
 
-* Multi-model review can be enabled or disabled by config.
-* Review pass catches unsupported claims or missing evidence without blocking report generation.
-* Final report remains schema-valid and grounded in deterministic evidence.
+* Confidence audit can be enabled or disabled by config.
+* Review pass catches unsupported claims or missing evidence without blocking report generation or rewriting the report.
+* UI can show report confidence and skeptical points separately from the report narrative.
 * Latency/cost tradeoff is explicit and optional.
+
+---
+
+# Phase 6C: AI Report Quality Evaluation
+
+## Goal
+
+Validate report quality across varied portfolio shapes before building the report copilot on top of
+the generated report JSON.
+
+## Scope
+
+* Manual and/or scripted test portfolios.
+* Different concentration, diversification, sector, P/L, volatility, drawdown, and news-coverage cases.
+* Compare AI output against deterministic evidence.
+* Track prompt/model failures and quality regressions.
+
+## Test Portfolio Combos
+
+* Highly concentrated single-name portfolio.
+* Balanced diversified portfolio.
+* Portfolio with one large loser and several small winners.
+* Portfolio with one large winner and several weak holdings.
+* Portfolio with limited historical price coverage.
+* Portfolio with no/limited news coverage.
+* Portfolio with mixed bullish/bearish news across top holdings.
+* Portfolio with stale market/news data fallback.
+
+## Evaluation Checklist
+
+* Executive summary reflects the whole report, not only the largest ticker.
+* Client briefing adds monitoring context without inventing facts.
+* Risk explanations align with deterministic labels and values.
+* News impact explanations preserve source URLs and do not summarize beyond provider summaries.
+* Holding notes use financial stats and only related `news_id` evidence.
+* AI does not give buy/sell/hold advice.
+* Fallback behavior is clear when AI, market data, or news data fails.
+
+## Success Criteria
+
+* Reports remain schema-valid across test portfolios.
+* AI output stays grounded in deterministic evidence.
+* Known weak cases are documented before Phase 7 starts.
 
 ---
 

@@ -96,6 +96,85 @@ export type ReportSource = {
 export type ReportJson = {
   schema_version: string;
   generated_at: string;
+  ai_analysis?: {
+    executive_summary: {
+      summary: string;
+      key_takeaways: string[];
+      risk_posture: string;
+      data_limitations: string[];
+    };
+    risk_driver_explanations: Array<{
+      driver_key: string;
+      title: string;
+      severity: string;
+      explanation: string;
+      supporting_evidence: string[];
+    }>;
+    news_impact_explanations: Array<{
+      news_id?: string;
+      ticker: string;
+      title: string;
+      source_url: string | null;
+      article_summary?: string;
+      portfolio_impact: string;
+      sentiment_context?: string;
+      evidence_metrics: string[];
+    }>;
+    holding_notes: Array<{
+      ticker: string;
+      note: string;
+      bull_case: string;
+      bear_case: string;
+      key_risks: string[];
+      monitoring_point?: string;
+      evidence_used?: string[];
+    }>;
+    client_briefing: string;
+    suggested_questions: string[];
+  };
+  ai_review?: {
+    confidence_score: number;
+    confidence_label: "low" | "moderate" | "high";
+    summary: string;
+    strengths: string[];
+    skeptical_points: Array<{
+      section: string;
+      severity: "low" | "medium" | "high";
+      claim_or_issue: string;
+      reason: string;
+      suggested_user_interpretation: string;
+      evidence_reference: string | null;
+    }>;
+    unsupported_or_weak_claims: Array<{
+      section: string;
+      severity: "low" | "medium" | "high";
+      claim_or_issue: string;
+      reason: string;
+      suggested_user_interpretation: string;
+      evidence_reference: string | null;
+    }>;
+    missing_context: string[];
+    follow_up_questions: string[];
+  };
+  ai_metadata?: {
+    status?: string;
+    provider?: string;
+    model?: string;
+    repair_model?: string;
+    repair_attempted?: boolean;
+    reason?: string;
+    generated_at?: string;
+    review?: {
+      enabled?: boolean;
+      status?: string;
+      model?: string;
+      confidence_score?: number;
+      confidence_label?: string;
+      skeptical_points_count?: number;
+      unsupported_or_weak_claims_count?: number;
+      reason?: string;
+    };
+  };
   portfolio: {
     id: number;
     name: string;
@@ -126,6 +205,7 @@ export type ReportJson = {
     ranked_limit: number;
   };
   news_impacts: Array<{
+    news_id?: string;
     ticker: string;
     title: string;
     url: string | null;
@@ -154,7 +234,16 @@ export type ReportJson = {
     ticker: string;
     company_name: string | null;
     sector: string | null;
+    quantity?: number;
+    average_cost?: number;
+    current_price?: number;
+    price_source?: string;
+    previous_close?: number | null;
+    day_change_pct?: number | null;
+    price_updated_at?: string | null;
     market_value: number;
+    unrealized_pl?: number;
+    unrealized_pl_pct?: number;
     weight: number;
     recent_return: number | null;
     note: string;

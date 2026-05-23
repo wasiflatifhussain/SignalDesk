@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.dependencies import get_current_user
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import Portfolio, Report, User
 from app.schemas import ReportListItemRead, ReportRead, ReportRunRead
@@ -11,6 +12,7 @@ from app.services.portfolio_context import get_current_user_portfolio
 from app.services.report_generator import generate_report
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
+logger = get_logger(__name__)
 
 
 def _report_list_item(report: Report, portfolio: Portfolio) -> dict:
@@ -61,11 +63,13 @@ def run_report(
 ) -> dict:
     portfolio = get_current_user_portfolio(db, current_user)
     if not portfolio.holdings:
+        logger.warning("Report run rejected user_id=%s reason=no_holdings", current_user.id)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Add at least one holding before running a report.",
         )
     report = generate_report(db, portfolio)
+    logger.info("Report run response user_id=%s report_id=%s status=%s", current_user.id, report.id, report.status)
     return {"report_id": report.id, "status": report.status}
 
 
@@ -82,6 +86,7 @@ def list_reports(
         .order_by(Report.created_at.desc(), Report.id.desc())
         .limit(settings.reports_list_limit)
     ).all()
+    logger.info("Reports listed user_id=%s count=%s", current_user.id, len(rows))
     return [_report_list_item(report, portfolio) for report, portfolio in rows]
 
 

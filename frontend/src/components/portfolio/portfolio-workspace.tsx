@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import {
   updateHolding,
 } from "@/lib/api";
 import { useRouter } from "next/navigation";
+import { setLatestReportId } from "@/lib/latest-report";
 
 const emptyForm: HoldingPayload = {
   ticker: "",
@@ -159,13 +161,19 @@ export function PortfolioWorkspace() {
   const router = useRouter();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [form, setForm] = useState<HoldingPayload>(emptyForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingHolding, setEditingHolding] = useState<Holding | null>(null);
+  const [editForm, setEditForm] = useState<Omit<HoldingPayload, "ticker">>({
+    quantity: 0,
+    average_cost: 0,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [riskSnapshot, setRiskSnapshot] = useState<RiskSnapshot | null>(null);
   const [isRiskLoading, setIsRiskLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRunningReport, setIsRunningReport] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const reportModalOpenRef = useRef(false);
 
   const sortedHoldings = useMemo(
     () =>
@@ -220,18 +228,28 @@ export function PortfolioWorkspace() {
     }));
   }
 
+  function updateEditForm(field: keyof Omit<HoldingPayload, "ticker">, value: string) {
+    setEditForm((current) => ({
+      ...current,
+      [field]: value === "" ? null : Number(value),
+    }));
+  }
+
   function startEdit(holding: Holding) {
-    setEditingId(holding.id);
-    setForm({
-      ticker: holding.ticker,
+    setEditingHolding(holding);
+    setEditForm({
       quantity: holding.quantity,
       average_cost: holding.average_cost,
     });
   }
 
   function resetForm() {
-    setEditingId(null);
     setForm(emptyForm);
+  }
+
+  function closeEditModal() {
+    setEditingHolding(null);
+    setEditForm({ quantity: 0, average_cost: 0 });
   }
 
   async function submitHolding(event: FormEvent<HTMLFormElement>) {
@@ -253,19 +271,45 @@ export function PortfolioWorkspace() {
         quantity: form.quantity,
         average_cost: form.average_cost,
       };
-      const nextPortfolio = editingId
-        ? await updateHolding(editingId, payload)
-        : await createHolding({ ticker: form.ticker, ...payload });
+      const nextPortfolio = await createHolding({ ticker: form.ticker, ...payload });
       applyPortfolio(nextPortfolio);
       if (nextPortfolio.market_data_message) {
         toast.info(toastMessage(nextPortfolio.market_data_message));
       } else {
-        toast.success(editingId ? "Holding updated." : "Holding added.");
+        toast.success("Holding added.");
       }
       void loadRiskSnapshot();
       resetForm();
     } catch (err) {
       toast.error(errorMessage(err, "Unable to save holding."));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function submitEditHolding(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!editingHolding) return;
+
+    if (editForm.quantity <= 0 || editForm.average_cost <= 0) {
+      toast.error("Quantity and average cost must be greater than zero.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const nextPortfolio = await updateHolding(editingHolding.id, editForm);
+      applyPortfolio(nextPortfolio);
+      if (nextPortfolio.market_data_message) {
+        toast.info(toastMessage(nextPortfolio.market_data_message));
+      } else {
+        toast.success("Holding updated.");
+      }
+      void loadRiskSnapshot();
+      closeEditModal();
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to update holding."));
     } finally {
       setIsSaving(false);
     }
@@ -277,7 +321,7 @@ export function PortfolioWorkspace() {
       applyPortfolio(await deleteHolding(holdingId));
       void loadRiskSnapshot();
       toast.success("Holding deleted.");
-      if (editingId === holdingId) resetForm();
+      if (editingHolding?.id === holdingId) closeEditModal();
     } catch (err) {
       toast.error(errorMessage(err, "Unable to delete holding."));
     } finally {
@@ -347,19 +391,174 @@ export function PortfolioWorkspace() {
 
   async function runPortfolioReport() {
     setIsRunningReport(true);
+    setIsReportModalOpen(true);
+    reportModalOpenRef.current = true;
     try {
       const result = await runReport();
-      toast.success("Risk analysis report created.");
-      router.push(`/reports/${result.report_id}`);
+      setLatestReportId(result.report_id);
+      toast.success("Risk analysis report is ready.", {
+        action: {
+          label: "Open",
+          onClick: () => router.push(`/reports/${result.report_id}`),
+        },
+      });
+      if (reportModalOpenRef.current) {
+        router.push(`/reports/${result.report_id}`);
+      }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to run report."));
     } finally {
       setIsRunningReport(false);
+      setIsReportModalOpen(false);
+      reportModalOpenRef.current = false;
     }
+  }
+
+  function closeReportModal() {
+    setIsReportModalOpen(false);
+    reportModalOpenRef.current = false;
   }
 
   return (
     <div className="space-y-8">
+      {isRunningReport && isReportModalOpen ? (
+        <div className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-center justify-center bg-stone-950/45 px-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-generation-title"
+            className="w-full max-w-md rounded-[1.5rem] border border-line bg-card p-6 shadow-2xl shadow-stone-950/20"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
+                  Report generation
+                </p>
+                <h2 id="report-generation-title" className="mt-3 text-2xl font-semibold">
+                  Building your risk report
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeReportModal}
+                aria-label="Close report progress dialog"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-lg leading-none text-muted hover:border-accent hover:text-foreground"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-6 flex items-center gap-4">
+              <div className="h-10 w-10 shrink-0 animate-spin rounded-full border-4 border-line border-t-accent" />
+              <p className="text-sm leading-6 text-muted">
+                This can take a little while because SignalDesk is fetching evidence, running risk
+                checks, and asking the AI model to write a structured analysis.
+              </p>
+            </div>
+            <p className="mt-5 rounded-xl border border-line bg-background/70 p-3 text-xs leading-5 text-muted">
+              Keep this open and you will be redirected when it is ready. Close it and we will notify
+              you with a toast; the Reports link will open the latest report.
+            </p>
+          </section>
+        </div>
+      ) : null}
+      {editingHolding ? (
+        <div
+          className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-center justify-center bg-stone-950/45 px-4 backdrop-blur-sm"
+          onClick={closeEditModal}
+        >
+          <form
+            onSubmit={submitEditHolding}
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-holding-title"
+            className="w-full max-w-md rounded-[1.5rem] border border-line bg-card p-6 shadow-2xl shadow-stone-950/20"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
+                  Edit holding
+                </p>
+                <h2 id="edit-holding-title" className="mt-3 text-2xl font-semibold">
+                  {editingHolding.ticker}
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Update quantity and average cost. Ticker identity stays locked to preserve the
+                  holding record and market-data history.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                aria-label="Close edit holding dialog"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-lg leading-none text-muted hover:border-accent hover:text-foreground"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="mt-6 grid gap-4">
+              <Field
+                label="Ticker"
+                help="Ticker cannot be changed while editing. Delete and re-add the holding if the ticker is wrong."
+              >
+                <input
+                  value={editingHolding.ticker}
+                  disabled
+                  className="field-input uppercase disabled:cursor-not-allowed disabled:bg-stone-100"
+                />
+              </Field>
+              <Field
+                label="Quantity"
+                help="How many shares or units the portfolio owns."
+              >
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editForm.quantity || ""}
+                  onChange={(event) => updateEditForm("quantity", event.target.value)}
+                  placeholder="20"
+                  className="field-input"
+                />
+              </Field>
+              <Field
+                label="Average Cost / Share"
+                help="The average purchase price per share from the user's brokerage or portfolio statement. It is used to calculate unrealized P/L."
+              >
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editForm.average_cost || ""}
+                  onChange={(event) => updateEditForm("average_cost", event.target.value)}
+                  placeholder="180"
+                  className="field-input"
+                />
+              </Field>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="rounded-full bg-accent px-5 py-3 text-center font-semibold text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Save changes
+              </button>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                disabled={isSaving}
+                className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Total Value"
@@ -395,7 +594,7 @@ export function PortfolioWorkspace() {
             Alpha Vantage ready
           </p>
           <h2 className="mt-3 text-2xl font-semibold">
-            {editingId ? "Edit holding" : "Add holding"}
+            Add holding
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
             Enter what you own. SignalDesk fetches current price data from Alpha
@@ -410,9 +609,8 @@ export function PortfolioWorkspace() {
               <input
                 value={form.ticker}
                 onChange={(event) => updateForm("ticker", event.target.value)}
-                disabled={editingId !== null}
                 placeholder="AAPL"
-                className="field-input uppercase disabled:cursor-not-allowed disabled:bg-stone-100"
+                className="field-input uppercase"
               />
             </Field>
             <Field
@@ -453,26 +651,16 @@ export function PortfolioWorkspace() {
               disabled={isSaving}
               className="rounded-full bg-accent px-5 py-3 text-center font-semibold text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {editingId ? "Save changes" : "Add holding"}
+              Add holding
             </button>
-            {editingId ? (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent"
-              >
-                Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={addSampleHoldings}
-                disabled={isSaving}
-                className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Add demo holdings
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={addSampleHoldings}
+              disabled={isSaving}
+              className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Add demo holdings
+            </button>
           </div>
         </form>
 
@@ -548,14 +736,32 @@ export function PortfolioWorkspace() {
               {portfolio?.name ?? "Portfolio"}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => void runPortfolioReport()}
-            disabled={(portfolio?.holdings.length ?? 0) === 0 || isRunningReport}
-            className="rounded-full bg-stone-900 px-5 py-3 text-center font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          <div
+            className="group relative w-full sm:w-auto"
+            title={isRunningReport ? "One report generation is already processing." : undefined}
           >
-            {isRunningReport ? "Creating Report..." : "Run Portfolio Risk Analysis"}
-          </button>
+            <button
+              type="button"
+              onClick={() => void runPortfolioReport()}
+              disabled={(portfolio?.holdings.length ?? 0) === 0 || isRunningReport}
+              aria-busy={isRunningReport}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-stone-900 px-5 py-3 text-center font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              {isRunningReport ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Creating Report...
+                </>
+              ) : (
+                "Run Portfolio Risk Analysis"
+              )}
+            </button>
+            {isRunningReport ? (
+              <div className="pointer-events-none absolute right-0 top-full z-20 mt-2 hidden w-64 rounded-xl bg-foreground px-3 py-2 text-xs font-medium leading-5 text-card shadow-xl shadow-stone-900/20 group-hover:block group-focus-within:block">
+                One report generation is already processing. You can close the modal and keep working.
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="overflow-x-auto">

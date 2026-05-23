@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.models import CompanyProfile, HistoricalPrice, MarketQuote, Portfolio
 from app.services import market_data
 from app.services.providers import ProviderError
@@ -21,6 +22,7 @@ from app.services.risk_config import (
 )
 
 settings = get_settings()
+logger = get_logger(__name__)
 
 
 def _to_float(value: Decimal | int | float | None) -> float | None:
@@ -217,7 +219,8 @@ def build_risk_snapshot(
     for ticker in tickers:
         try:
             market_data.get_or_refresh_historical_prices(db, ticker)
-        except ProviderError:
+        except ProviderError as exc:
+            logger.warning("Historical price refresh failed ticker=%s code=%s", ticker, exc.code)
             data_warnings.append(f"{ticker} price history is unavailable.")
 
     quotes = market_data.get_quotes(db, tickers)
@@ -226,6 +229,7 @@ def build_risk_snapshot(
     total_value = sum(market_values.values(), Decimal("0"))
 
     if total_value <= 0:
+        logger.warning("Risk snapshot unavailable portfolio_id=%s reason=no_market_value", portfolio.id)
         return _empty_snapshot(portfolio.id, today, lookback_days, ["Portfolio has no market value."])
 
     weights = sorted((value / total_value for value in market_values.values()), reverse=True)
@@ -263,6 +267,12 @@ def build_risk_snapshot(
     else:
         volatility = None
         drawdown = None
+        logger.warning(
+            "Risk history coverage below threshold portfolio_id=%s coverage=%s minimum=%s",
+            portfolio.id,
+            history_coverage,
+            minimum_coverage,
+        )
         data_warnings.append(
             f"Volatility and drawdown are unavailable because only {_pct(history_coverage)} of "
             f"portfolio value has usable price history; at least {_pct(minimum_coverage)} is required."
@@ -277,7 +287,7 @@ def build_risk_snapshot(
     volatility_label = risk_label("volatility", volatility)
     drawdown_label = risk_label("drawdown", drawdown)
 
-    return {
+    snapshot = {
         "portfolio_id": portfolio.id,
         "as_of_date": today,
         "lookback_days": lookback_days,
@@ -309,6 +319,14 @@ def build_risk_snapshot(
         "holding_risk": holding_risk,
         "data_warnings": sorted(set(data_warnings)),
     }
+    logger.info(
+        "Risk snapshot built portfolio_id=%s overall_label=%s history_coverage=%s warnings=%s",
+        portfolio.id,
+        snapshot["overall_label"],
+        history_coverage,
+        len(snapshot["data_warnings"]),
+    )
+    return snapshot
 
 
 def _empty_snapshot(
