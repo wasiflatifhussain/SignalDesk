@@ -132,6 +132,30 @@ export type ReportJson = {
     client_briefing: string;
     suggested_questions: string[];
   };
+  ai_review?: {
+    confidence_score: number;
+    confidence_label: "low" | "moderate" | "high";
+    summary: string;
+    strengths: string[];
+    skeptical_points: Array<{
+      section: string;
+      severity: "low" | "medium" | "high";
+      claim_or_issue: string;
+      reason: string;
+      suggested_user_interpretation: string;
+      evidence_reference: string | null;
+    }>;
+    unsupported_or_weak_claims: Array<{
+      section: string;
+      severity: "low" | "medium" | "high";
+      claim_or_issue: string;
+      reason: string;
+      suggested_user_interpretation: string;
+      evidence_reference: string | null;
+    }>;
+    missing_context: string[];
+    follow_up_questions: string[];
+  };
   ai_metadata?: {
     status?: string;
     provider?: string;
@@ -140,6 +164,16 @@ export type ReportJson = {
     repair_attempted?: boolean;
     reason?: string;
     generated_at?: string;
+    review?: {
+      enabled?: boolean;
+      status?: string;
+      model?: string;
+      confidence_score?: number;
+      confidence_label?: string;
+      skeptical_points_count?: number;
+      unsupported_or_weak_claims_count?: number;
+      reason?: string;
+    };
   };
   portfolio: {
     id: number;

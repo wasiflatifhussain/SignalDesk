@@ -44,6 +44,12 @@ function labelClass(label: string): string {
   return "border-line bg-stone-100 text-muted";
 }
 
+function confidenceClass(label: string): string {
+  if (label === "high") return "border-teal-200 bg-teal-50 text-teal-800";
+  if (label === "moderate") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-red-200 bg-red-50 text-red-800";
+}
+
 type TooltipState = {
   text: string;
   x: number;
@@ -59,6 +65,7 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [newsImpactView, setNewsImpactView] = useState<"top10" | "all">("top10");
   const [tooltip, setTooltip] = useState<TooltipState>(null);
+  const [isConfidenceOpen, setIsConfidenceOpen] = useState(false);
 
   useEffect(() => {
     if (isAuthLoading || !session) return;
@@ -87,6 +94,17 @@ export default function ReportPage() {
     };
   }, [isAuthLoading, reportId, session]);
 
+  useEffect(() => {
+    if (!isConfidenceOpen) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsConfidenceOpen(false);
+    }
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isConfidenceOpen]);
+
   const data = report?.report_json;
   const sortedDrivers = useMemo(
     () => [...(data?.risk.drivers ?? [])].sort((a, b) => b.severity - a.severity),
@@ -97,6 +115,12 @@ export default function ReportPage() {
     return newsImpactView === "top10" ? impacts.slice(0, 10) : impacts;
   }, [data, newsImpactView]);
   const aiAnalysis = data?.ai_analysis;
+  const aiReview = data?.ai_review;
+  const isReviewUnavailable = Boolean(!aiReview && data?.ai_metadata?.review?.enabled);
+  const shouldShowConfidenceControl = Boolean(aiReview || isReviewUnavailable);
+  const reviewFindings = aiReview
+    ? [...aiReview.skeptical_points, ...aiReview.unsupported_or_weak_claims]
+    : [];
   const aiNewsByKey = useMemo(() => {
     const entries = new Map<string, NonNullable<typeof aiAnalysis>["news_impact_explanations"][number]>();
     for (const item of aiAnalysis?.news_impact_explanations ?? []) {
@@ -504,6 +528,179 @@ export default function ReportPage() {
           </section>
         </div>
       )}
+      {shouldShowConfidenceControl ? (
+        <button
+          type="button"
+          onClick={() => setIsConfidenceOpen(true)}
+          className={`group fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-3 text-xs font-semibold shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:bottom-auto sm:right-0 sm:top-1/2 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100 ${
+            aiReview ? confidenceClass(aiReview.confidence_label) : "border-amber-200 bg-amber-50 text-amber-800"
+          }`}
+          aria-label="Open report confidence review"
+        >
+          <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
+            Report Confidence
+            {aiReview ? (
+              <>
+                <span className="text-muted/60">: </span>
+                <span className="font-bold text-accent-dark transition-colors group-hover:text-accent">
+                  {(aiReview.confidence_score * 100).toFixed(0)}%
+                </span>
+              </>
+            ) : null}
+          </span>
+          {aiReview ? (
+            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] text-accent-dark sm:hidden">
+              {(aiReview.confidence_score * 100).toFixed(0)}%
+            </span>
+          ) : null}
+        </button>
+      ) : null}
+
+      {isConfidenceOpen && shouldShowConfidenceControl ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/35 p-3 backdrop-blur-sm sm:items-center sm:p-6"
+          style={{ animation: "confidenceOverlayIn 160ms ease-out" }}
+          onClick={() => setIsConfidenceOpen(false)}
+        >
+          <section
+            className="max-h-[88vh] w-full max-w-3xl overflow-hidden rounded-[1.25rem] border border-line bg-card shadow-2xl shadow-stone-950/25 sm:rounded-[1.5rem]"
+            style={{ animation: "confidencePanelIn 180ms ease-out" }}
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-confidence-title"
+          >
+            <div className="max-h-[88vh] overflow-y-auto p-4 pr-6 sm:p-6 sm:pr-8">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
+                  AI Audit
+                </p>
+                <h2 id="report-confidence-title" className="mt-2 text-2xl font-semibold">
+                  Report Confidence
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  {aiReview
+                    ? `Reviewed with ${data?.ai_metadata?.review?.model ?? "configured review model"}`
+                    : "Review details are unavailable for this report."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsConfidenceOpen(false)}
+                className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-lg leading-none text-muted transition hover:border-accent/40 hover:text-foreground"
+                aria-label="Close report confidence"
+              >
+                ×
+              </button>
+            </div>
+
+            {aiReview ? (
+              <>
+                <div className="mt-5 flex flex-col gap-3 rounded-xl border border-line bg-background/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold">Confidence Score</p>
+                    <p className="mt-1 text-sm leading-6 text-muted">{aiReview.summary}</p>
+                  </div>
+                  <span className={`w-fit rounded-full border px-3 py-1.5 text-sm font-semibold capitalize ${confidenceClass(aiReview.confidence_label)}`}>
+                    {(aiReview.confidence_score * 100).toFixed(0)}% {aiReview.confidence_label}
+                  </span>
+                </div>
+
+                <div className="mt-5 grid gap-4 md:grid-cols-2">
+                  {aiReview.strengths.length > 0 ? (
+                    <div className="rounded-xl border border-line bg-background/60 p-4">
+                      <h3 className="text-sm font-semibold">Strengths</h3>
+                      <div className="mt-3 space-y-2 text-sm leading-6 text-muted">
+                        {aiReview.strengths.map((strength, index) => (
+                          <p key={`strength-${index}`}>{strength}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {aiReview.missing_context.length > 0 ? (
+                    <div className="rounded-xl border border-line bg-background/60 p-4">
+                      <h3 className="text-sm font-semibold">Missing Context</h3>
+                      <div className="mt-3 space-y-2 text-sm leading-6 text-muted">
+                        {aiReview.missing_context.map((item, index) => (
+                          <p key={`missing-${index}`}>{item}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {reviewFindings.length > 0 ? (
+                  <div className="mt-5 grid gap-3">
+                    <h3 className="text-sm font-semibold">Skeptical Points</h3>
+                    {reviewFindings.map((finding, index) => (
+                      <article
+                        key={`${finding.section}-${index}`}
+                        className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">{finding.section}</span>
+                          <span className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] font-semibold uppercase">
+                            {finding.severity}
+                          </span>
+                        </div>
+                        <p className="mt-2 font-medium">{finding.claim_or_issue}</p>
+                        <p className="mt-1">{finding.reason}</p>
+                        <p className="mt-1 text-amber-900">{finding.suggested_user_interpretation}</p>
+                      </article>
+                    ))}
+                  </div>
+                ) : null}
+
+                {aiReview.follow_up_questions.length > 0 ? (
+                  <div className="mt-5">
+                    <h3 className="text-sm font-semibold">Follow-Up Questions</h3>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {aiReview.follow_up_questions.map((question, index) => (
+                        <span
+                          key={`review-question-${index}`}
+                          className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted"
+                        >
+                          {question}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+                Report confidence review was enabled but unavailable
+                {data?.ai_metadata?.review?.reason ? `: ${data.ai_metadata.review.reason}` : "."}
+              </p>
+            )}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      <style jsx global>{`
+        @keyframes confidenceOverlayIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes confidencePanelIn {
+          from {
+            opacity: 0;
+            transform: translateY(14px) scale(0.98);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+      `}</style>
+
       {tooltip ? (
         <div
           className="pointer-events-none fixed z-50 max-w-64 rounded-lg bg-foreground px-3 py-2 text-xs font-medium leading-5 text-card shadow-xl shadow-stone-900/20"

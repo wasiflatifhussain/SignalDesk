@@ -415,42 +415,41 @@ same `ai_analysis` schema. This improves output quality without jumping to many 
 
 ---
 
-# Phase 6B: Optional Multi-Model Report Review
+# Phase 6B: Optional Report Confidence Audit
 
 ## Goal
 
-Improve AI report quality with an optional generate-review-revise workflow across multiple OpenRouter models.
+Add a non-mutating report confidence/audit pass after the staged AI report is generated.
 
 ## Scope
 
-* Optional review pass after Phase 6A generation.
-* Critic/reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, and citation/source usage.
-* Optional revision prompt that produces final validated `ai_analysis` JSON.
-* Configurable model roles for Qwen, DeepSeek, Gemini, or other OpenRouter models.
-* Store review metadata for transparency and debugging.
+* Optional DeepSeek review pass after Phase 6A.5 generation.
+* Reviewer prompt that checks unsupported claims, missing evidence, weak risk wording, advice-like language, and overstatement of small holdings.
+* Store confidence score, strengths, skeptical points, unsupported/weak claims, missing context, and follow-up questions under `report_json.ai_review`.
+* Preserve the original `report_json.ai_analysis`; this phase does not rewrite the report.
+* Store review metadata for transparency and debugging under `report_json.ai_metadata.review`.
 
 ## Recommended Model Roles
 
 * Generator: Qwen Plus-class model for structured report writing and evidence-grounded synthesis.
 * Reviewer: DeepSeek reasoning model for critique, evidence checks, and missing-risk detection.
-* Reviser: Qwen Plus-class model to produce final schema-valid JSON.
 * Repair: Qwen Flash-class model for JSON repair only.
 
 ## Backend Tasks
 
 * Add `OPENROUTER_USE_REVIEW_PASS`.
-* Add `OPENROUTER_REVIEW_MODEL` and `OPENROUTER_REVISION_MODEL`.
+* Add `OPENROUTER_REVIEW_MODEL` and `OPENROUTER_REVIEW_MAX_TOKENS`.
 * Build review prompt that compares `ai_analysis` against deterministic Phase 5 evidence.
-* Build revision prompt that uses the original evidence plus reviewer findings.
-* Validate revised output with the same Pydantic schema.
-* Store review findings and model metadata under `report_json.ai_metadata`.
-* Fall back to the Phase 6A output if review/revision fails.
+* Validate review output with a dedicated Pydantic schema.
+* Store review findings under `report_json.ai_review`.
+* Store review model/status metadata under `report_json.ai_metadata.review`.
+* Continue returning the normal Phase 6A.5 report if the review pass fails.
 
 ## Success Criteria
 
-* Multi-model review can be enabled or disabled by config.
-* Review pass catches unsupported claims or missing evidence without blocking report generation.
-* Final report remains schema-valid and grounded in deterministic evidence.
+* Confidence audit can be enabled or disabled by config.
+* Review pass catches unsupported claims or missing evidence without blocking report generation or rewriting the report.
+* UI can show report confidence and skeptical points separately from the report narrative.
 * Latency/cost tradeoff is explicit and optional.
 
 ---

@@ -12,6 +12,7 @@ from app.services.report_context_builder import build_report_context
 from app.services.report_prompt_builder import (
     build_holding_notes_messages,
     build_news_impact_messages,
+    build_report_review_messages,
     build_report_synthesis_messages,
     build_stage_repair_messages,
 )
@@ -20,8 +21,10 @@ from app.services.report_validator import (
     ai_holding_notes_json_schema,
     ai_news_impact_json_schema,
     ai_synthesis_json_schema,
+    ai_report_review_json_schema,
     parse_ai_holding_notes_analysis,
     parse_ai_news_impact_analysis,
+    parse_ai_report_review,
     parse_ai_synthesis_analysis,
 )
 
@@ -239,6 +242,107 @@ def _complete_stage(
         return parsed, response, repair_response
 
 
+def _generate_ai_review(
+    report_json: dict[str, Any],
+    ai_analysis: dict[str, Any],
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    settings = get_settings()
+    generated_at = datetime.now(timezone.utc).isoformat()
+    metadata: dict[str, Any] = {
+        "enabled": settings.openrouter_use_review_pass,
+        "generated_at": generated_at,
+    }
+
+    if not settings.openrouter_use_review_pass:
+        return None, metadata
+
+    if not settings.openrouter_enabled or not settings.openrouter_api_key:
+        metadata.update(
+            {
+                "status": "skipped",
+                "reason": "OpenRouter review is enabled, but OpenRouter is not configured.",
+            }
+        )
+        logger.warning("AI report review skipped: %s", metadata["reason"])
+        return None, metadata
+
+    provider = get_ai_provider()
+    try:
+        logger.info("AI report review started model=%s", settings.openrouter_review_model)
+        response = provider.complete(
+            AICompletionRequest(
+                model=settings.openrouter_review_model,
+                messages=build_report_review_messages(report_json, ai_analysis),
+                temperature=0,
+                max_tokens=settings.openrouter_review_max_tokens,
+            )
+        )
+        try:
+            review = parse_ai_report_review(response.content)
+            repair_response = None
+        except ReportValidationError as validation_error:
+            logger.warning(
+                "AI report review validation failed; attempting repair model=%s error=%s",
+                settings.openrouter_repair_model,
+                validation_error,
+            )
+            repair_response = provider.complete(
+                AICompletionRequest(
+                    model=settings.openrouter_repair_model,
+                    messages=build_stage_repair_messages(
+                        stage="report_review",
+                        invalid_content=response.content,
+                        validation_error=str(validation_error),
+                        json_schema=ai_report_review_json_schema(),
+                        report_context={
+                            "portfolio": report_json.get("portfolio", {}),
+                            "risk": report_json.get("risk", {}),
+                            "ai_analysis": ai_analysis,
+                        },
+                    ),
+                    temperature=0,
+                    max_tokens=settings.openrouter_review_max_tokens,
+                )
+            )
+            review = parse_ai_report_review(repair_response.content)
+
+        review_payload = review.model_dump(mode="json")
+        metadata.update(
+            {
+                "status": "generated",
+                "provider": response.provider,
+                "model": response.model,
+                "repair_model": repair_response.model if repair_response else None,
+                "repair_attempted": repair_response is not None,
+                "confidence_score": review_payload["confidence_score"],
+                "confidence_label": review_payload["confidence_label"],
+                "skeptical_points_count": len(review_payload["skeptical_points"]),
+                "unsupported_or_weak_claims_count": len(review_payload["unsupported_or_weak_claims"]),
+                "raw_metadata": response.raw_metadata,
+                "repair_raw_metadata": repair_response.raw_metadata if repair_response else None,
+            }
+        )
+        logger.info(
+            "AI report review succeeded model=%s confidence=%s skeptical_points=%s weak_claims=%s",
+            response.model,
+            review_payload["confidence_score"],
+            len(review_payload["skeptical_points"]),
+            len(review_payload["unsupported_or_weak_claims"]),
+        )
+        return review_payload, metadata
+    except (AIProviderError, ReportValidationError) as exc:
+        metadata.update(
+            {
+                "status": "failed",
+                "provider": provider.name,
+                "model": settings.openrouter_review_model,
+                "reason": str(exc),
+            }
+        )
+        logger.warning("AI report review failed; continuing without review error=%s", exc)
+        return None, metadata
+
+
 def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], str | None, str | None]:
     settings = get_settings()
     generated_at = datetime.now(timezone.utc).isoformat()
@@ -398,6 +502,11 @@ def generate_report(db: Session, portfolio: Portfolio) -> Report:
         ai_analysis, ai_metadata, ai_provider, ai_model = _generate_ai_analysis(report_json)
         report_json["schema_version"] = "phase_6a_ai_report_v1"
         report_json["ai_analysis"] = ai_analysis
+        if ai_metadata.get("status") == "generated":
+            ai_review, review_metadata = _generate_ai_review(report_json, ai_analysis)
+            if ai_review is not None:
+                report_json["ai_review"] = ai_review
+            ai_metadata["review"] = review_metadata
         report_json["ai_metadata"] = ai_metadata
         report.ai_provider = ai_provider
         report.ai_model = ai_model

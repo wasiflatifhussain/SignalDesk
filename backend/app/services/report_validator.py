@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 RiskPosture = Literal["low", "moderate", "elevated", "high", "unavailable"]
 SeverityLabel = Literal["low", "moderate", "elevated", "high", "unavailable"]
+ReviewConfidenceLabel = Literal["low", "moderate", "high"]
+ReviewSeverity = Literal["low", "medium", "high"]
 
 
 class AIExecutiveSummary(BaseModel):
@@ -83,6 +85,30 @@ class AISynthesisAnalysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class AIReviewFinding(BaseModel):
+    section: str = Field(min_length=1, max_length=120)
+    severity: ReviewSeverity
+    claim_or_issue: str = Field(min_length=10, max_length=600)
+    reason: str = Field(min_length=10, max_length=800)
+    suggested_user_interpretation: str = Field(min_length=10, max_length=600)
+    evidence_reference: str | None = Field(default=None, max_length=240)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AIReportReview(BaseModel):
+    confidence_score: float = Field(ge=0, le=1)
+    confidence_label: ReviewConfidenceLabel
+    summary: str = Field(min_length=20, max_length=1200)
+    strengths: list[str] = Field(default_factory=list, max_length=5)
+    skeptical_points: list[AIReviewFinding] = Field(default_factory=list, max_length=6)
+    unsupported_or_weak_claims: list[AIReviewFinding] = Field(default_factory=list, max_length=6)
+    missing_context: list[str] = Field(default_factory=list, max_length=6)
+    follow_up_questions: list[str] = Field(default_factory=list, max_length=5)
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ReportValidationError(ValueError):
     pass
 
@@ -104,6 +130,10 @@ def ai_holding_notes_json_schema() -> dict:
 
 def ai_synthesis_json_schema() -> dict:
     return AISynthesisAnalysis.model_json_schema()
+
+
+def ai_report_review_json_schema() -> dict:
+    return AIReportReview.model_json_schema()
 
 
 def _extract_json_object(content: str) -> str:
@@ -149,3 +179,7 @@ def parse_ai_holding_notes_analysis(content: str) -> AIHoldingNotesAnalysis:
 
 def parse_ai_synthesis_analysis(content: str) -> AISynthesisAnalysis:
     return parse_ai_model(content, AISynthesisAnalysis)
+
+
+def parse_ai_report_review(content: str) -> AIReportReview:
+    return parse_ai_model(content, AIReportReview)
