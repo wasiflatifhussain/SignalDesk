@@ -171,7 +171,7 @@ export default function ReportPage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
+    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 pb-24 pt-6 sm:px-10 sm:py-8">
       <AppNav active="reports" />
 
       {!isAuthLoading && !session ? (
@@ -309,7 +309,7 @@ export default function ReportPage() {
                     {driver.supporting_evidence.length > 0 ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {driver.supporting_evidence.map((evidence, index) => (
-                          <span key={`${driver.driver_key}-${index}`} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                          <span key={`${driver.driver_key}-${index}`} className="max-w-full break-all rounded-full border border-line px-3 py-1 text-xs text-muted">
                             {evidence}
                           </span>
                         ))}
@@ -355,7 +355,7 @@ export default function ReportPage() {
                   </button>
                 </div>
               </div>
-              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
                 <div className="grid gap-4">
                 {data.news_impacts.length === 0 ? (
                   <p className="text-sm text-muted">
@@ -454,7 +454,7 @@ export default function ReportPage() {
 
             <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
               <h2 className="text-2xl font-semibold">Holding Notes</h2>
-              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
                 <div className="grid gap-4">
                   {data.holding_notes.map((holding) => (
                     <article key={holding.ticker} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
@@ -491,7 +491,7 @@ export default function ReportPage() {
                               {aiHolding.evidence_used.map((evidence, index) => (
                                 <span
                                   key={`${holding.ticker}-evidence-${index}`}
-                                  className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted"
+                                  className="max-w-full break-all rounded-full border border-line px-2.5 py-1 text-[11px] text-muted"
                                 >
                                   {evidence}
                                 </span>
@@ -518,9 +518,9 @@ export default function ReportPage() {
             <p className="mt-3 break-words text-xs leading-5 text-muted">
               News fetched per top-weighted holding: {data.news_fetch?.requested_tickers?.join(", ") || "not recorded for this report"}.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
               {(aiAnalysis?.suggested_questions ?? data.suggested_questions).map((question, index) => (
-                <span key={`${question}-${index}`} className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted">
+                <span key={`${question}-${index}`} className="max-w-full break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-sm leading-6 text-muted">
                   {question}
                 </span>
               ))}
@@ -548,11 +548,6 @@ export default function ReportPage() {
               </>
             ) : null}
           </span>
-          {aiReview ? (
-            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] text-accent-dark sm:hidden">
-              {(aiReview.confidence_score * 100).toFixed(0)}%
-            </span>
-          ) : null}
         </button>
       ) : null}
 
@@ -655,11 +650,11 @@ export default function ReportPage() {
                 {aiReview.follow_up_questions.length > 0 ? (
                   <div className="mt-5">
                     <h3 className="text-sm font-semibold">Follow-Up Questions</h3>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {aiReview.follow_up_questions.map((question, index) => (
                         <span
                           key={`review-question-${index}`}
-                          className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted"
+                          className="max-w-full break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-sm leading-6 text-muted"
                         >
                           {question}
                         </span>

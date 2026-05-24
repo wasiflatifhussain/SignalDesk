@@ -1,6 +1,7 @@
 "use client";
 
 import { Session } from "@supabase/supabase-js";
+import { useRouter } from "next/navigation";
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +16,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
@@ -50,11 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) {
           toast.error(error.message);
         } else {
+          setSession(null);
           toast.success("Signed out.");
+          router.replace("/");
+          router.refresh();
         }
       },
     }),
-    [isAuthLoading, session],
+    [isAuthLoading, router, session],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
