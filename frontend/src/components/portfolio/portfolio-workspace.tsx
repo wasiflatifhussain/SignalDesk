@@ -456,7 +456,7 @@ export function PortfolioWorkspace() {
             </div>
             <p className="mt-5 rounded-xl border border-line bg-background/70 p-3 text-xs leading-5 text-muted">
               Keep this open and you will be redirected when it is ready. Close it and we will notify
-              you with a toast; the Reports link will open the latest report.
+              you with a toast; the Reports link will open the reports list.
             </p>
           </section>
         </div>
