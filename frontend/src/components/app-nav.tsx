@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 import { AuthStatus } from "@/components/auth";
-import { getLatestReportId, LATEST_REPORT_UPDATED_EVENT } from "@/lib/latest-report";
 
 type AppNavProps = {
   active?: "portfolio" | "reports";
@@ -18,23 +16,6 @@ function navLinkClass(isActive: boolean): string {
 }
 
 export function AppNav({ active, showAuth = true }: AppNavProps) {
-  const [latestReportId, setLatestReportId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLatestReportId(getLatestReportId());
-
-    function handleLatestReportUpdate() {
-      setLatestReportId(getLatestReportId());
-    }
-
-    window.addEventListener(LATEST_REPORT_UPDATED_EVENT, handleLatestReportUpdate);
-    return () => {
-      window.removeEventListener(LATEST_REPORT_UPDATED_EVENT, handleLatestReportUpdate);
-    };
-  }, []);
-
-  const reportsHref = latestReportId ? `/reports/${latestReportId}` : "/reports";
-
   return (
     <nav className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
       <Link href="/" className="font-mono text-xs font-semibold uppercase sm:text-sm">
@@ -44,7 +25,7 @@ export function AppNav({ active, showAuth = true }: AppNavProps) {
         <Link href="/portfolio" className={navLinkClass(active === "portfolio")}>
           Portfolio
         </Link>
-        <Link href={reportsHref} className={navLinkClass(active === "reports")}>
+        <Link href="/reports" className={navLinkClass(active === "reports")}>
           Reports
         </Link>
         {showAuth ? <AuthStatus /> : null}

@@ -18,6 +18,10 @@ Rules:
 - Treat news sentiment fields as already computed evidence.
 - When news sentiment evidence exists, connect ticker sentiment, relevance, holding weight,
   sentiment exposure, negative sentiment exposure, and news risk score to portfolio impact.
+- Do not invent numeric thresholds, target weights, benchmark comparisons, or risk inflection
+  points unless they are explicitly supplied in the report context.
+- Avoid predictive claims that a news event, earnings result, or monitoring metric will determine
+  future returns, volatility, drawdown, or price direction. Frame these as evidence to monitor.
 - If evidence is missing or limited, say that plainly in data_limitations or the relevant note.
 - Avoid copy-paste repetition across sections, but the executive summary may restate the most
   important report findings so it works as a standalone summary.

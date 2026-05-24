@@ -61,6 +61,8 @@ def build_holding_notes_messages(
                 "The note should be 2-3 sentences and should explain what matters about this holding in this portfolio.",
                 "bull_case, bear_case, key_risks, and monitoring_point must be specific to the ticker and the supplied evidence.",
                 "evidence_used must include 'holding_stats' and any news_id values actually used.",
+                "Frame bull_case and bear_case as evidence-based context, not predictions. Avoid phrases like upside potential, downside target, price should rise, or will drive returns.",
+                "Do not invent numeric thresholds, target weights, benchmark comparisons, or tax/legal actions. If a useful threshold is not supplied, describe the metric to monitor without a cutoff.",
                 "Do not provide buy/sell/hold advice.",
             ],
             "json_schema": ai_holding_notes_json_schema(),
