@@ -15,6 +15,8 @@ type ReportCopilotPanelProps = {
   reportId: string;
   suggestedQuestions: string[];
   variant?: "card" | "drawer";
+  queuedQuestion?: { id: number; question: string } | null;
+  onQueuedQuestionConsumed?: () => void;
 };
 
 function confidenceClass(confidence: CopilotMessage["confidence"]): string {
@@ -86,6 +88,8 @@ export function ReportCopilotPanel({
   reportId,
   suggestedQuestions,
   variant = "card",
+  queuedQuestion,
+  onQueuedQuestionConsumed,
 }: ReportCopilotPanelProps) {
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -96,6 +100,7 @@ export function ReportCopilotPanel({
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const consumedQueuedQuestionIdRef = useRef<number | null>(null);
 
   const uniqueSuggestions = useMemo(
     () => Array.from(new Set(suggestedQuestions.filter(Boolean))).slice(0, 5),
@@ -131,6 +136,16 @@ export function ReportCopilotPanel({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, isSending]);
+
+  useEffect(() => {
+    if (!queuedQuestion) return;
+    if (consumedQueuedQuestionIdRef.current === queuedQuestion.id) return;
+    consumedQueuedQuestionIdRef.current = queuedQuestion.id;
+    onQueuedQuestionConsumed?.();
+    void submitMessage(queuedQuestion.question);
+    // submitMessage intentionally stays local so this effect only reacts to queued prompt handoffs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedQuestion?.id]);
 
   async function submitMessage(messageText: string) {
     const message = messageText.trim();

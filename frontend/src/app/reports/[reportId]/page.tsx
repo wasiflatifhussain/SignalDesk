@@ -57,6 +57,11 @@ type TooltipState = {
   y: number;
 } | null;
 
+type QueuedCopilotQuestion = {
+  id: number;
+  question: string;
+};
+
 export default function ReportPage() {
   const params = useParams<{ reportId: string }>();
   const reportId = params.reportId;
@@ -68,6 +73,7 @@ export default function ReportPage() {
   const [tooltip, setTooltip] = useState<TooltipState>(null);
   const [isConfidenceOpen, setIsConfidenceOpen] = useState(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [queuedCopilotQuestion, setQueuedCopilotQuestion] = useState<QueuedCopilotQuestion | null>(null);
 
   useEffect(() => {
     if (isAuthLoading || !session) return;
@@ -183,6 +189,14 @@ export default function ReportPage() {
   function openReportCopilot() {
     setIsConfidenceOpen(false);
     setIsCopilotOpen(true);
+  }
+
+  function askCopilotQuestion(question: string) {
+    setQueuedCopilotQuestion(null);
+    openReportCopilot();
+    window.setTimeout(() => {
+      setQueuedCopilotQuestion({ id: Date.now(), question });
+    }, 0);
   }
 
   return (
@@ -535,9 +549,14 @@ export default function ReportPage() {
             </p>
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
               {(aiAnalysis?.suggested_questions ?? data.suggested_questions).map((question, index) => (
-                <span key={`${question}-${index}`} className="max-w-full break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-sm leading-6 text-muted">
+                <button
+                  key={`${question}-${index}`}
+                  type="button"
+                  onClick={() => askCopilotQuestion(question)}
+                  className="max-w-full cursor-pointer break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-left text-sm leading-6 text-muted transition hover:border-accent/40 hover:bg-teal-50 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25"
+                >
                   {question}
-                </span>
+                </button>
               ))}
             </div>
           </section>
@@ -743,6 +762,8 @@ export default function ReportPage() {
                 reportId={reportId}
                 suggestedQuestions={aiAnalysis?.suggested_questions ?? data.suggested_questions}
                 variant="drawer"
+                queuedQuestion={queuedCopilotQuestion}
+                onQueuedQuestionConsumed={() => setQueuedCopilotQuestion(null)}
               />
             </div>
           </section>
