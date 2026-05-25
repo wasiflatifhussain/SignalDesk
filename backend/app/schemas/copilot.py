@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 CopilotMessageRole = Literal["user", "assistant"]
 CopilotConfidence = Literal["low", "medium", "high"]
+CopilotMode = Literal["instant", "thinking"]
 
 
 class CopilotCitationRead(BaseModel):
@@ -17,6 +18,7 @@ class CopilotCitationRead(BaseModel):
 
 class CopilotMessageCreate(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    mode: CopilotMode = "thinking"
 
 
 class CopilotMessageRead(BaseModel):

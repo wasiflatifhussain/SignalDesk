@@ -289,6 +289,49 @@ export type ReportListItem = {
   error_message: string | null;
 };
 
+export type CopilotCitation = {
+  type: "report_section" | "source" | string;
+  label: string;
+  section_id: string | null;
+  url: string | null;
+};
+
+export type CopilotMessage = {
+  id: number;
+  report_id: number;
+  conversation_id: number;
+  role: "user" | "assistant";
+  content: string;
+  citations_json: CopilotCitation[] | null;
+  confidence: "low" | "medium" | "high" | null;
+  needs_more_data: boolean | null;
+  model: string | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+export type CopilotMode = "instant" | "thinking";
+
+export type CopilotConversation = {
+  id: number;
+  report_id: number;
+  summary: string | null;
+  last_summarized_message_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CopilotMessagesResponse = {
+  conversation: CopilotConversation;
+  messages: CopilotMessage[];
+};
+
+export type CopilotSendMessageResponse = {
+  conversation: CopilotConversation;
+  user_message: CopilotMessage;
+  assistant_message: CopilotMessage;
+};
+
 export type HoldingPayload = {
   ticker: string;
   quantity: number;
@@ -378,4 +421,19 @@ export function listReports(): Promise<ReportListItem[]> {
 
 export function getReport(reportId: string): Promise<Report> {
   return request<Report>(`/api/reports/${reportId}`, { cache: "no-store" });
+}
+
+export function getCopilotMessages(reportId: string): Promise<CopilotMessagesResponse> {
+  return request<CopilotMessagesResponse>(`/api/reports/${reportId}/messages`, { cache: "no-store" });
+}
+
+export function sendCopilotMessage(
+  reportId: string,
+  message: string,
+  mode: CopilotMode,
+): Promise<CopilotSendMessageResponse> {
+  return request<CopilotSendMessageResponse>(`/api/reports/${reportId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ message, mode }),
+  });
 }

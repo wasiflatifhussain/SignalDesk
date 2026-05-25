@@ -85,7 +85,9 @@ def test_list_report_messages_creates_empty_conversation() -> None:
         assert conversation_count == 1
 
 
-def test_create_report_message_stores_user_and_phase_7a_placeholder() -> None:
+def test_create_report_message_stores_user_and_fallback_assistant(monkeypatch) -> None:
+    monkeypatch.setenv("OPENROUTER_ENABLED", "false")
+    get_settings.cache_clear()
     with TestingSessionLocal() as db:
         _, report = _seed_report(db)
         report_id = report.id
@@ -103,6 +105,7 @@ def test_create_report_message_stores_user_and_phase_7a_placeholder() -> None:
     assert body["assistant_message"]["role"] == "assistant"
     assert body["assistant_message"]["confidence"] == "low"
     assert body["assistant_message"]["needs_more_data"] is True
+    assert body["assistant_message"]["error_message"] == "OpenRouter is disabled."
 
     with TestingSessionLocal() as db:
         messages = (
@@ -160,3 +163,113 @@ def test_create_report_message_respects_configured_length_limit(monkeypatch) -> 
     )
 
     assert response.status_code == 413
+
+
+def test_create_report_message_stores_grounded_ai_answer(monkeypatch) -> None:
+    from app.services import copilot_service
+    from app.services.ai.types import AICompletionResponse
+
+    class FakeProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            return AICompletionResponse(
+                content="""
+                {
+                  "answer": "The report marks this portfolio high risk because the supplied risk section says overall risk is high.",
+                  "citations": [
+                    {
+                      "type": "report_section",
+                      "label": "Risk Drivers",
+                      "section_id": "risk_drivers",
+                      "url": null
+                    }
+                  ],
+                  "confidence": "high",
+                  "needs_more_data": false
+                }
+                """,
+                model=request.model,
+                provider="openrouter",
+                raw_metadata={"usage": {"prompt_tokens": 10, "completion_tokens": 20}},
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_service, "get_ai_provider", lambda: FakeProvider())
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Why is this report high risk?"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["assistant_message"]["confidence"] == "high"
+    assert body["assistant_message"]["needs_more_data"] is False
+    assert body["assistant_message"]["model"] == "qwen/qwen3.6-plus"
+    assert body["assistant_message"]["citations_json"][0]["section_id"] == "risk_drivers"
+    assert body["assistant_message"]["error_message"] is None
+
+
+def test_create_report_message_uses_instant_copilot_model(monkeypatch) -> None:
+    from app.services import copilot_service
+    from app.services.ai.types import AICompletionResponse
+
+    requested_models: list[str] = []
+
+    class FakeProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            requested_models.append(request.model)
+            return AICompletionResponse(
+                content="""
+                {
+                  "answer": "Instant mode uses the configured faster copilot model.",
+                  "citations": [],
+                  "confidence": "medium",
+                  "needs_more_data": false
+                }
+                """,
+                model=request.model,
+                provider="openrouter",
+                raw_metadata={"usage": {"prompt_tokens": 10, "completion_tokens": 20}},
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_COPILOT_INSTANT_MODEL", "qwen/qwen3.6-flash")
+    monkeypatch.setenv("OPENROUTER_COPILOT_THINKING_MODEL", "qwen/qwen3.6-plus")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_service, "get_ai_provider", lambda: FakeProvider())
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Give me the quick version.", "mode": "instant"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert requested_models == ["qwen/qwen3.6-flash"]
+    assert body["assistant_message"]["model"] == "qwen/qwen3.6-flash"
+
+
+def test_create_report_message_rejects_unknown_copilot_mode() -> None:
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Try an unknown mode.", "mode": "turbo"},
+    )
+
+    assert response.status_code == 422

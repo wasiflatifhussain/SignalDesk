@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = None
     openrouter_report_model: str = "qwen/qwen3.6-plus"
     openrouter_repair_model: str = "qwen/qwen3.6-flash"
+    openrouter_copilot_model: str = "qwen/qwen3.6-plus"
+    openrouter_copilot_instant_model: str = "qwen/qwen3.6-flash"
+    openrouter_copilot_thinking_model: str = "qwen/qwen3.6-plus"
+    openrouter_copilot_max_tokens: int = 1800
     openrouter_use_review_pass: bool = False
     openrouter_review_model: str = "deepseek/deepseek-r1"
     openrouter_review_max_tokens: int = 2500

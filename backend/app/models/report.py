@@ -34,6 +34,7 @@ class Report(Base):
     copilot_conversation: Mapped["CopilotConversation | None"] = relationship(
         back_populates="report",
         cascade="all, delete-orphan",
+        uselist=False,
     )
     copilot_messages: Mapped[list["CopilotMessage"]] = relationship(
         back_populates="report",

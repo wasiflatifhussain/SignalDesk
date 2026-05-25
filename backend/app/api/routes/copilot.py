@@ -8,6 +8,7 @@ from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import CopilotConversation, CopilotMessage, Portfolio, Report, User
 from app.schemas import CopilotMessageCreate, CopilotMessagesRead, CopilotSendMessageRead
+from app.services.copilot_service import answer_copilot_question
 
 router = APIRouter(prefix="/api/reports/{report_id}/messages", tags=["report-copilot"])
 logger = get_logger(__name__)
@@ -88,19 +89,29 @@ def create_report_message(
     )
     db.add(user_message)
     db.flush()
+    db.commit()
+    db.refresh(conversation)
+    db.refresh(user_message)
 
+    answer = answer_copilot_question(
+        db,
+        report=report,
+        conversation=conversation,
+        current_user_message=user_message,
+        mode=payload.mode,
+    )
     assistant_message = CopilotMessage(
         report_id=report.id,
         conversation_id=conversation.id,
         role="assistant",
-        content=(
-            "Report Copilot answer generation is not enabled yet. Your question has been "
-            "saved and will be answered by the grounded answer service in Phase 7B."
-        ),
-        citations_json=[],
-        confidence="low",
-        needs_more_data=True,
-        error_message="Copilot answer service is not implemented in Phase 7A.",
+        content=answer.content,
+        citations_json=answer.citations,
+        confidence=answer.confidence,
+        needs_more_data=answer.needs_more_data,
+        model=answer.model,
+        token_count_input=answer.token_count_input,
+        token_count_output=answer.token_count_output,
+        error_message=answer.error_message,
     )
     db.add(assistant_message)
     db.commit()
