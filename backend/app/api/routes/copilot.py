@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,10 @@ from app.db.session import get_db
 from app.models import CopilotConversation, CopilotMessage, Portfolio, Report, User
 from app.schemas import CopilotMessageCreate, CopilotMessagesRead, CopilotSendMessageRead
 from app.services.copilot_service import answer_copilot_question
+from app.services.copilot_summary_service import (
+    maybe_summarize_copilot_conversation,
+    should_schedule_copilot_summary,
+)
 
 router = APIRouter(prefix="/api/reports/{report_id}/messages", tags=["report-copilot"])
 logger = get_logger(__name__)
@@ -66,6 +70,7 @@ def list_report_messages(
 def create_report_message(
     report_id: int,
     payload: CopilotMessageCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
@@ -118,6 +123,12 @@ def create_report_message(
     db.refresh(conversation)
     db.refresh(user_message)
     db.refresh(assistant_message)
+    if should_schedule_copilot_summary(db, conversation, through_message_id=assistant_message.id):
+        background_tasks.add_task(
+            maybe_summarize_copilot_conversation,
+            conversation.id,
+            assistant_message.id,
+        )
     logger.info(
         "Copilot message stored user_id=%s report_id=%s conversation_id=%s user_message_id=%s assistant_message_id=%s",
         current_user.id,

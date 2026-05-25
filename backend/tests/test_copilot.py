@@ -273,3 +273,133 @@ def test_create_report_message_rejects_unknown_copilot_mode() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_create_report_message_schedules_summary_after_threshold(monkeypatch) -> None:
+    from app.services import copilot_service, copilot_summary_service
+    from app.services.ai.types import AICompletionResponse
+
+    class FakeProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            if request.model == "summary-model":
+                return AICompletionResponse(
+                    content='{"summary":"User asked about concentration risk and wants concise follow-up context."}',
+                    model=request.model,
+                    provider="openrouter",
+                    raw_metadata={"usage": {"prompt_tokens": 8, "completion_tokens": 12}},
+                )
+            return AICompletionResponse(
+                content="""
+                {
+                  "answer": "The report says overall risk is high, mostly due to concentration.",
+                  "citations": [],
+                  "confidence": "high",
+                  "needs_more_data": false
+                }
+                """,
+                model=request.model,
+                provider="openrouter",
+                raw_metadata={"usage": {"prompt_tokens": 10, "completion_tokens": 20}},
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_SUMMARY_TRIGGER_MESSAGE_COUNT", "4")
+    monkeypatch.setenv("OPENROUTER_COPILOT_SUMMARY_MODEL", "summary-model")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_service, "get_ai_provider", lambda: FakeProvider())
+    monkeypatch.setattr(copilot_summary_service, "get_ai_provider", lambda: FakeProvider())
+    monkeypatch.setattr(copilot_summary_service, "SessionLocal", TestingSessionLocal)
+
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        conversation = CopilotConversation(report_id=report.id)
+        db.add(conversation)
+        db.flush()
+        db.add_all(
+            [
+                CopilotMessage(
+                    report_id=report.id,
+                    conversation_id=conversation.id,
+                    role="user",
+                    content="Old question",
+                ),
+                CopilotMessage(
+                    report_id=report.id,
+                    conversation_id=conversation.id,
+                    role="assistant",
+                    content="Old answer",
+                    confidence="high",
+                    needs_more_data=False,
+                ),
+            ]
+        )
+        db.commit()
+        report_id = report.id
+        conversation_id = conversation.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "What is the main risk?"},
+    )
+
+    assert response.status_code == 201
+    with TestingSessionLocal() as db:
+        conversation = db.get(CopilotConversation, conversation_id)
+        assert conversation is not None
+        assert conversation.summary == "User asked about concentration risk and wants concise follow-up context."
+        assert conversation.last_summarized_message_id == response.json()["assistant_message"]["id"]
+
+
+def test_copilot_summary_skips_stale_background_write(monkeypatch) -> None:
+    from app.services import copilot_summary_service
+    from app.services.ai.types import AICompletionResponse
+
+    class FakeProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            return AICompletionResponse(
+                content='{"summary":"This stale summary should not be written."}',
+                model=request.model,
+                provider="openrouter",
+                raw_metadata={},
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_SUMMARY_TRIGGER_MESSAGE_COUNT", "1")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_summary_service, "get_ai_provider", lambda: FakeProvider())
+    monkeypatch.setattr(copilot_summary_service, "SessionLocal", TestingSessionLocal)
+
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        conversation = CopilotConversation(
+            report_id=report.id,
+            summary="Newer summary already exists.",
+            last_summarized_message_id=20,
+        )
+        db.add(conversation)
+        db.flush()
+        db.add(
+            CopilotMessage(
+                id=10,
+                report_id=report.id,
+                conversation_id=conversation.id,
+                role="user",
+                content="Earlier question",
+            )
+        )
+        db.commit()
+        conversation_id = conversation.id
+
+    copilot_summary_service.maybe_summarize_copilot_conversation(conversation_id, 10)
+
+    with TestingSessionLocal() as db:
+        conversation = db.get(CopilotConversation, conversation_id)
+        assert conversation is not None
+        assert conversation.summary == "Newer summary already exists."
+        assert conversation.last_summarized_message_id == 20
