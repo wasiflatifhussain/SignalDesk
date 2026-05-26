@@ -499,6 +499,8 @@ the generated report JSON.
 
 # Phase 7: Report Copilot
 
+**Status:** Complete
+
 ## Goal
 
 Add follow-up Q&A grounded in the generated report.
@@ -512,11 +514,15 @@ Add follow-up Q&A grounded in the generated report.
 * Rolling conversation summary.
 * Copilot prompt.
 * Structured response with citations.
-* Frontend chat panel.
+* Frontend copilot drawer.
+* Instant and thinking answer modes.
+* Prompt-injection, live-data, and investment-advice guardrails.
 
 ## Phase 7 Rounds
 
 ### 7A: Backend Foundation
+
+**Status:** Complete
 
 * Add `copilot_conversations` and `copilot_messages`.
 * Add report-owned access checks for copilot routes.
@@ -526,40 +532,59 @@ Add follow-up Q&A grounded in the generated report.
 
 ### 7B: Grounded Answer Service
 
+**Status:** Complete
+
 * Build compact report context serializer.
 * Build recent message loader using the last-6-message rule.
 * Build copilot prompt builder.
 * Build structured copilot response schema with citations, confidence, and `needs_more_data`.
 * Build copilot answer service using OpenRouter through the backend.
 * Validate AI output and fallback safely on invalid responses.
+* Keep saved report JSON as the source of truth when user prompts conflict with report facts.
 
 ### 7C: Frontend Chat Panel
 
-* Add Report Copilot panel inside the report page.
-* Use a sticky side panel on desktop and a collapsible/below-report layout on mobile.
+**Status:** Complete
+
+* Add Report Copilot drawer inside the report page.
+* Use a right-side drawer on desktop and a mobile-friendly overlay on small screens.
 * Render user and assistant bubbles, citations, loading, and error states.
 * Persist chat after refresh through the message API.
+* Support Enter to send and Shift+Enter for multiline input.
+* Render AI response formatting cleanly instead of showing raw Markdown markers.
 
 ### 7D: Suggested Questions Integration
+
+**Status:** Complete
 
 * Render suggested question chips from saved report JSON.
 * Clicking a suggested question submits it as a normal copilot message.
 * Keep suggested questions report-grounded and answerable from the report context.
+* Make Client-Ready Briefing follow-up questions clickable and route them into Copilot.
+* Avoid duplicate sends when a briefing question opens the drawer and submits.
 
 ### 7E: Memory And Long Chat Handling
+
+**Status:** Complete
 
 * Add rolling conversation summary for older messages.
 * Summarize older messages when conversation length exceeds the MVP threshold.
 * Send compact report context, rolling summary, and recent messages.
 * Treat summary as continuity only; report JSON remains source of truth.
+* Run summarization as a background task after the user-facing response is stored.
+* Store summary progress with `last_summarized_message_id` and skip stale summary writes.
 
 ### 7F: Guardrails And Cost Controls
+
+**Status:** Complete
 
 * Prevent generic finance chatbot behavior.
 * Refuse live-market claims and ask the user to rerun the report for newer data.
 * Avoid buy/sell/hold advice and unsupported facts.
 * Count copilot questions as expensive demo actions.
 * Enforce limits and graceful errors.
+* Treat hypothetical portfolio changes as qualitative only unless a new report is generated.
+* Preserve friendly failure UX when OpenRouter configuration/model calls fail.
 
 ## Backend Tasks
 
@@ -576,10 +601,12 @@ Add follow-up Q&A grounded in the generated report.
 * Add `POST /api/reports/{report_id}/messages`.
 * Store user and assistant messages.
 * Store citations with assistant answers.
+* Add mode-specific models for instant and thinking responses.
+* Add background conversation summarization after threshold.
 
 ## Frontend Tasks
 
-* Build Report Copilot panel.
+* Build Report Copilot drawer.
 * Render suggested question chips.
 * Render message list.
 * Render user/assistant bubbles.
@@ -587,6 +614,9 @@ Add follow-up Q&A grounded in the generated report.
 * Add loading state.
 * Add error state.
 * Persist chat on refresh.
+* Add compact instant/thinking toggle.
+* Add clickable Client-Ready Briefing follow-up questions.
+* Coordinate Copilot and confidence overlays so only one is open at a time.
 
 ## Success Criteria
 
@@ -596,24 +626,83 @@ Add follow-up Q&A grounded in the generated report.
 * Copilot avoids generic finance advice.
 * Messages persist after refresh.
 * Long chats summarize older context instead of sending the full history.
+* Live-data, advice, and prompt-injection attempts stay grounded in the saved report.
+* OpenRouter failures show a friendly recoverable error instead of freezing the UI.
 
 ---
 
-# Phase 8: Demo Usage Limits And Cost Controls
+# Phase 8: Per-User Demo Usage Limits And Cost Controls
+
+**Status:** In progress
 
 ## Goal
 
-Protect paid APIs and AI credits before sharing the demo.
+Protect paid APIs and AI credits before sharing the demo while keeping limits fair across users.
 
 ## Scope
 
-* Global 30 expensive-action limit.
 * Usage events table.
-* Redis usage counter.
+* Per-user daily limits for expensive actions.
+* Optional global daily safety caps.
 * Friendly limit-reached UI.
-* Cache TTL enforcement.
-* Background market-data refresh planning/implementation.
+* Manual refresh cooldowns.
 * Quota-aware provider request budgeting.
+* Background market-data refresh planning/implementation.
+
+## Phase 8 Rounds
+
+### 8A: Usage Event Tracking
+
+**Status:** Complete
+
+* Add a `usage_events` table/model.
+* Log expensive actions with user, action type, resource type/id, provider/model when relevant, timestamp, and metadata.
+* Treat PostgreSQL as the source of truth for demo-scale auditing and debugging.
+
+### 8B: Per-User Daily Limits
+
+**Status:** Complete
+
+* Build `usage_limiter.py`.
+* Add configurable per-user daily limits.
+* Use daily windows first because they are easy to explain, test, and map to provider/API budgets.
+* Suggested defaults:
+  * `USAGE_LIMIT_REPORT_RUNS_PER_USER_PER_DAY=5`
+  * `USAGE_LIMIT_COPILOT_MESSAGES_PER_USER_PER_DAY=30`
+  * `USAGE_LIMIT_MARKET_REFRESHES_PER_USER_PER_DAY=10`
+
+### 8C: Global Safety Caps
+
+* Add optional global daily caps as an emergency brake.
+* Suggested defaults:
+  * `USAGE_LIMIT_GLOBAL_AI_ACTIONS_PER_DAY=100`
+  * `USAGE_LIMIT_GLOBAL_EXPENSIVE_ACTIONS_PER_DAY=200`
+* Keep per-user limits as the primary product behavior.
+
+### 8D: Backend Enforcement
+
+* Enforce limits on report generation.
+* Enforce limits on copilot questions.
+* Enforce limits/cooldowns on manual market or news refreshes.
+* Return friendly structured `429` responses when limits are reached.
+
+### 8E: Frontend Limit UX
+
+* Show clear daily-limit messages for reports, copilot, and refreshes.
+* Disable or soften expensive action buttons when a known limit is reached.
+* Avoid exposing raw provider/backend error text in the UI.
+
+### 8F: Provider Cooldowns
+
+* Prevent repeated manual refresh clicks from burning Alpha Vantage quota.
+* Reuse stored/cached data when it is still fresh.
+* Show recent-refresh messaging instead of firing duplicate provider calls.
+
+### 8G: Background Refresh Planning
+
+* Track active tickers from user-owned portfolios and recent reports.
+* Plan or scaffold gradual stale data refreshes outside user requests.
+* Avoid refreshing every stale ticker during a single user action.
 
 ## Expensive Actions
 
@@ -633,11 +722,13 @@ Do not count:
 
 * Create `usage_events` table.
 * Build `usage_limiter.py`.
-* Store global counter in Redis.
 * Log usage events to PostgreSQL.
+* Add per-user daily limit configuration.
+* Add optional global daily safety-cap configuration.
 * Enforce limits on report generation.
 * Enforce limits on copilot questions.
-* Enforce refresh cooldowns.
+* Enforce market/news refresh limits and cooldowns.
+* Return structured limit errors with action type, limit, remaining count, and reset time when possible.
 * Add background refresh worker or scheduler for tracked tickers.
 * Spread stale market/news refreshes over a scheduled window instead of refreshing all stale tickers inside user requests.
 * Track active tickers from user-owned portfolios and recent reports.
@@ -646,13 +737,15 @@ Do not count:
 
 ## Frontend Tasks
 
-* Show remaining demo actions, optional.
-* Show friendly limit-reached message.
-* Disable expensive action buttons when limit is reached.
+* Show friendly limit-reached messages.
+* Disable or soften expensive action buttons when a known limit is reached.
+* Surface remaining daily actions/reset time if the backend provides it.
+* Keep report, copilot, and refresh limit messaging specific to the action the user attempted.
 
 ## Success Criteria
 
-* API/AI usage is budget-controlled.
+* API/AI usage is budget-controlled per user.
+* Global safety caps protect project-level API credits.
 * Limit errors are clear and friendly.
 * Demo can be shared safely.
 * Stale market/news data can be refreshed gradually in the background.

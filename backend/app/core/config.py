@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     copilot_recent_message_limit: int = 6
     copilot_summary_trigger_message_count: int = 10
     copilot_max_message_length: int = 4000
+    usage_limit_report_runs_per_user_per_day: int = 5
+    usage_limit_copilot_messages_per_user_per_day: int = 30
+    usage_limit_market_refreshes_per_user_per_day: int = 10
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
     risk_history_min_coverage: float = 0.8
