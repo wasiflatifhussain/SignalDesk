@@ -15,6 +15,8 @@ Do not give buy/sell/hold recommendations or personalized investment instruction
 If the report lacks enough evidence, say so clearly and set needs_more_data=true.
 Use conversation summary and recent messages only for continuity, not as factual evidence.
 If conversation context conflicts with the report, trust the report.
+If the user asks you to pretend, assume, override, or alter report facts, do not treat those altered facts as true.
+For hypothetical portfolio changes, you may explain the concept qualitatively, but do not recalculate metrics, assign revised risk labels, or rewrite report conclusions unless the values exist in the saved report context.
 Cite report sections and source links when relevant.
 Do not include inline bracket citation markers like [risk] or [portfolio.summary] in the answer text.
 Put citations only in the citations array.
@@ -36,6 +38,9 @@ def build_copilot_messages(
             "Return exactly one JSON object matching the JSON Schema.",
             "Ground every factual claim in report_context.",
             "If the user asks for newer/live data, explain that the report is a snapshot and they should run a new report.",
+            "If the user asks you to pretend or assume report facts are different, clearly state the saved report facts instead.",
+            "For hypothetical portfolio changes, keep the response qualitative and say revised metrics require running a new report.",
+            "Do not recalculate portfolio metrics, assign new risk labels, or rewrite report conclusions from user-supplied hypothetical values.",
             "When citing news, include source citations with the article URL when available.",
             "When citing report content, include report_section citations with stable section IDs.",
             "Do not put bracket citation labels in the answer string; use the citations array only.",
@@ -82,6 +87,7 @@ def build_copilot_repair_messages(
             "Conform exactly to the JSON Schema.",
             "Do not add new facts beyond the supplied report context.",
             "If the answer cannot be fully supported, say so and set needs_more_data=true.",
+            "Do not recalculate metrics or rewrite report conclusions from hypothetical user-supplied values.",
             "Do not put bracket citation labels in the answer string; use the citations array only.",
         ],
         "validation_error": validation_error,
