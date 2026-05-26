@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { AppNav } from "@/components/app-nav";
 import { useAuth } from "@/components/auth";
+import { ReportCopilotPanel } from "@/components/reports/report-copilot-panel";
 import { getReport, Report } from "@/lib/api";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
@@ -45,7 +46,7 @@ function labelClass(label: string): string {
 }
 
 function confidenceClass(label: string): string {
-  if (label === "high") return "border-teal-200 bg-teal-50 text-teal-800";
+  if (label === "high") return "border-amber-300 bg-amber-50 text-amber-900";
   if (label === "moderate") return "border-amber-200 bg-amber-50 text-amber-800";
   return "border-red-200 bg-red-50 text-red-800";
 }
@@ -55,6 +56,11 @@ type TooltipState = {
   x: number;
   y: number;
 } | null;
+
+type QueuedCopilotQuestion = {
+  id: number;
+  question: string;
+};
 
 export default function ReportPage() {
   const params = useParams<{ reportId: string }>();
@@ -66,6 +72,8 @@ export default function ReportPage() {
   const [newsImpactView, setNewsImpactView] = useState<"top10" | "all">("top10");
   const [tooltip, setTooltip] = useState<TooltipState>(null);
   const [isConfidenceOpen, setIsConfidenceOpen] = useState(false);
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [queuedCopilotQuestion, setQueuedCopilotQuestion] = useState<QueuedCopilotQuestion | null>(null);
 
   useEffect(() => {
     if (isAuthLoading || !session) return;
@@ -95,15 +103,18 @@ export default function ReportPage() {
   }, [isAuthLoading, reportId, session]);
 
   useEffect(() => {
-    if (!isConfidenceOpen) return;
+    if (!isConfidenceOpen && !isCopilotOpen) return;
 
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setIsConfidenceOpen(false);
+      if (event.key === "Escape") {
+        setIsConfidenceOpen(false);
+        setIsCopilotOpen(false);
+      }
     }
 
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isConfidenceOpen]);
+  }, [isConfidenceOpen, isCopilotOpen]);
 
   const data = report?.report_json;
   const sortedDrivers = useMemo(
@@ -170,8 +181,26 @@ export default function ReportPage() {
     );
   }
 
+  function openConfidenceReview() {
+    setIsCopilotOpen(false);
+    setIsConfidenceOpen(true);
+  }
+
+  function openReportCopilot() {
+    setIsConfidenceOpen(false);
+    setIsCopilotOpen(true);
+  }
+
+  function askCopilotQuestion(question: string) {
+    setQueuedCopilotQuestion(null);
+    openReportCopilot();
+    window.setTimeout(() => {
+      setQueuedCopilotQuestion({ id: Date.now(), question });
+    }, 0);
+  }
+
   return (
-    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-10 sm:py-8">
+    <main className="mx-auto min-h-screen w-full max-w-7xl px-4 pb-24 pt-6 sm:px-10 sm:py-8">
       <AppNav active="reports" />
 
       {!isAuthLoading && !session ? (
@@ -309,7 +338,7 @@ export default function ReportPage() {
                     {driver.supporting_evidence.length > 0 ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {driver.supporting_evidence.map((evidence, index) => (
-                          <span key={`${driver.driver_key}-${index}`} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                          <span key={`${driver.driver_key}-${index}`} className="max-w-full break-all rounded-full border border-line px-3 py-1 text-xs text-muted">
                             {evidence}
                           </span>
                         ))}
@@ -355,7 +384,7 @@ export default function ReportPage() {
                   </button>
                 </div>
               </div>
-              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
                 <div className="grid gap-4">
                 {data.news_impacts.length === 0 ? (
                   <p className="text-sm text-muted">
@@ -454,7 +483,7 @@ export default function ReportPage() {
 
             <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
               <h2 className="text-2xl font-semibold">Holding Notes</h2>
-              <div className="mt-5 -mr-3 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-3 sm:max-h-[46rem]">
+              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
                 <div className="grid gap-4">
                   {data.holding_notes.map((holding) => (
                     <article key={holding.ticker} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
@@ -491,7 +520,7 @@ export default function ReportPage() {
                               {aiHolding.evidence_used.map((evidence, index) => (
                                 <span
                                   key={`${holding.ticker}-evidence-${index}`}
-                                  className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted"
+                                  className="max-w-full break-all rounded-full border border-line px-2.5 py-1 text-[11px] text-muted"
                                 >
                                   {evidence}
                                 </span>
@@ -518,22 +547,40 @@ export default function ReportPage() {
             <p className="mt-3 break-words text-xs leading-5 text-muted">
               News fetched per top-weighted holding: {data.news_fetch?.requested_tickers?.join(", ") || "not recorded for this report"}.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
               {(aiAnalysis?.suggested_questions ?? data.suggested_questions).map((question, index) => (
-                <span key={`${question}-${index}`} className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted">
+                <button
+                  key={`${question}-${index}`}
+                  type="button"
+                  onClick={() => askCopilotQuestion(question)}
+                  className="max-w-full cursor-pointer break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-left text-sm leading-6 text-muted transition hover:border-accent/40 hover:bg-teal-50 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25"
+                >
                   {question}
-                </span>
+                </button>
               ))}
             </div>
           </section>
+
         </div>
       )}
+      {report && data ? (
+        <button
+          type="button"
+          onClick={openReportCopilot}
+          className="group fixed bottom-14 right-4 z-40 flex items-center gap-2 rounded-full border border-accent/25 bg-teal-50 px-4 py-2.5 text-xs font-semibold text-accent-dark shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:border-accent/40 hover:bg-teal-100 hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:bottom-auto sm:right-0 sm:top-[calc(50%+9.25rem)] sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100"
+          aria-label="Open report copilot"
+        >
+          <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
+            Report Copilot
+          </span>
+        </button>
+      ) : null}
       {shouldShowConfidenceControl ? (
         <button
           type="button"
-          onClick={() => setIsConfidenceOpen(true)}
-          className={`group fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-3 text-xs font-semibold shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:bottom-auto sm:right-0 sm:top-1/2 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100 ${
-            aiReview ? confidenceClass(aiReview.confidence_label) : "border-amber-200 bg-amber-50 text-amber-800"
+          onClick={openConfidenceReview}
+          className={`group fixed bottom-3 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-amber-300/40 sm:bottom-auto sm:right-0 sm:top-1/2 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100 ${
+            aiReview ? confidenceClass(aiReview.confidence_label) : "border-amber-300 bg-amber-50 text-amber-900"
           }`}
           aria-label="Open report confidence review"
         >
@@ -542,17 +589,12 @@ export default function ReportPage() {
             {aiReview ? (
               <>
                 <span className="text-muted/60">: </span>
-                <span className="font-bold text-accent-dark transition-colors group-hover:text-accent">
+                <span className="font-bold text-amber-700 transition-colors group-hover:text-amber-900">
                   {(aiReview.confidence_score * 100).toFixed(0)}%
                 </span>
               </>
             ) : null}
           </span>
-          {aiReview ? (
-            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] text-accent-dark sm:hidden">
-              {(aiReview.confidence_score * 100).toFixed(0)}%
-            </span>
-          ) : null}
         </button>
       ) : null}
 
@@ -655,11 +697,11 @@ export default function ReportPage() {
                 {aiReview.follow_up_questions.length > 0 ? (
                   <div className="mt-5">
                     <h3 className="text-sm font-semibold">Follow-Up Questions</h3>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {aiReview.follow_up_questions.map((question, index) => (
                         <span
                           key={`review-question-${index}`}
-                          className="max-w-full break-words rounded-full border border-line px-3 py-1.5 text-sm text-muted"
+                          className="max-w-full break-words rounded-xl border border-line bg-background/60 px-3 py-2 text-sm leading-6 text-muted"
                         >
                           {question}
                         </span>
@@ -674,6 +716,55 @@ export default function ReportPage() {
                 {data?.ai_metadata?.review?.reason ? `: ${data.ai_metadata.review.reason}` : "."}
               </p>
             )}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {isCopilotOpen && report && data ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/35 p-3 backdrop-blur-sm sm:items-stretch sm:justify-end sm:p-0"
+          style={{ animation: "confidenceOverlayIn 160ms ease-out" }}
+          onClick={() => setIsCopilotOpen(false)}
+        >
+          <section
+            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[1.5rem] border border-line bg-card shadow-2xl shadow-stone-950/25 sm:h-screen sm:max-h-none sm:rounded-l-[1.75rem] sm:rounded-r-none sm:border-y-0 sm:border-r-0"
+            style={{ animation: "copilotDrawerIn 180ms ease-out" }}
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-copilot-title"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line bg-card/95 p-4 sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-semibold uppercase text-accent-dark">
+                  Report Copilot
+                </p>
+                <h2 id="report-copilot-title" className="mt-1 text-xl font-semibold">
+                  Ask About This Report
+                </h2>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-muted">
+                  Answers are grounded in this saved report snapshot, ranked news,
+                  holding notes, and confidence audit.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCopilotOpen(false)}
+                className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-line text-lg leading-none text-muted transition hover:border-accent/40 hover:text-foreground"
+                aria-label="Close report copilot"
+              >
+                ×
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-2 pt-4 pr-5 sm:px-5 sm:pb-3 sm:pt-5 sm:pr-6">
+              <ReportCopilotPanel
+                reportId={reportId}
+                suggestedQuestions={aiAnalysis?.suggested_questions ?? data.suggested_questions}
+                variant="drawer"
+                queuedQuestion={queuedCopilotQuestion}
+                onQueuedQuestionConsumed={() => setQueuedCopilotQuestion(null)}
+              />
             </div>
           </section>
         </div>
@@ -698,6 +789,53 @@ export default function ReportPage() {
             opacity: 1;
             transform: translateY(0) scale(1);
           }
+        }
+
+        @keyframes copilotDrawerIn {
+          from {
+            opacity: 0;
+            transform: translateY(18px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @media (min-width: 640px) {
+          @keyframes copilotDrawerIn {
+            from {
+              opacity: 0;
+              transform: translateX(24px);
+            }
+            to {
+              opacity: 1;
+              transform: translateX(0);
+            }
+          }
+        }
+
+        @keyframes suggestionGlowShift {
+          from {
+            background-position: 0% 50%;
+          }
+          to {
+            background-position: 100% 50%;
+          }
+        }
+
+        .suggestion-glow {
+          background:
+            linear-gradient(var(--background), var(--background)) padding-box,
+            linear-gradient(90deg, #14b8a6, #f59e0b, #ef4444, #8b5cf6, #14b8a6) border-box;
+          background-size: 100% 100%, 240% 100%;
+          box-shadow: 0 0 0 rgba(20, 184, 166, 0);
+        }
+
+        .suggestion-glow-active,
+        .suggestion-glow:hover {
+          animation: suggestionGlowShift 2.4s linear infinite;
+          box-shadow: 0 0 18px rgba(20, 184, 166, 0.18), 0 0 26px rgba(245, 158, 11, 0.14);
         }
       `}</style>
 

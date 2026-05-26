@@ -1,10 +1,13 @@
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
+
+if TYPE_CHECKING:
+    from app.models.copilot import CopilotConversation, CopilotMessage
 
 
 class Report(Base):
@@ -25,6 +28,15 @@ class Report(Base):
     )
 
     sources: Mapped[list["ReportSource"]] = relationship(
+        back_populates="report",
+        cascade="all, delete-orphan",
+    )
+    copilot_conversation: Mapped["CopilotConversation | None"] = relationship(
+        back_populates="report",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+    copilot_messages: Mapped[list["CopilotMessage"]] = relationship(
         back_populates="report",
         cascade="all, delete-orphan",
     )

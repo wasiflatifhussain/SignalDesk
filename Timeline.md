@@ -514,6 +514,53 @@ Add follow-up Q&A grounded in the generated report.
 * Structured response with citations.
 * Frontend chat panel.
 
+## Phase 7 Rounds
+
+### 7A: Backend Foundation
+
+* Add `copilot_conversations` and `copilot_messages`.
+* Add report-owned access checks for copilot routes.
+* Add `GET /api/reports/{report_id}/messages`.
+* Add `POST /api/reports/{report_id}/messages`.
+* Store and return messages before adding advanced memory.
+
+### 7B: Grounded Answer Service
+
+* Build compact report context serializer.
+* Build recent message loader using the last-6-message rule.
+* Build copilot prompt builder.
+* Build structured copilot response schema with citations, confidence, and `needs_more_data`.
+* Build copilot answer service using OpenRouter through the backend.
+* Validate AI output and fallback safely on invalid responses.
+
+### 7C: Frontend Chat Panel
+
+* Add Report Copilot panel inside the report page.
+* Use a sticky side panel on desktop and a collapsible/below-report layout on mobile.
+* Render user and assistant bubbles, citations, loading, and error states.
+* Persist chat after refresh through the message API.
+
+### 7D: Suggested Questions Integration
+
+* Render suggested question chips from saved report JSON.
+* Clicking a suggested question submits it as a normal copilot message.
+* Keep suggested questions report-grounded and answerable from the report context.
+
+### 7E: Memory And Long Chat Handling
+
+* Add rolling conversation summary for older messages.
+* Summarize older messages when conversation length exceeds the MVP threshold.
+* Send compact report context, rolling summary, and recent messages.
+* Treat summary as continuity only; report JSON remains source of truth.
+
+### 7F: Guardrails And Cost Controls
+
+* Prevent generic finance chatbot behavior.
+* Refuse live-market claims and ask the user to rerun the report for newer data.
+* Avoid buy/sell/hold advice and unsupported facts.
+* Count copilot questions as expensive demo actions.
+* Enforce limits and graceful errors.
+
 ## Backend Tasks
 
 * Create `copilot_messages` table.

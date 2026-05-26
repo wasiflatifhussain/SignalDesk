@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     report_news_max_per_ticker: int = 3
     report_news_ranked_limit: int = 50
     reports_list_limit: int = 50
+    copilot_recent_message_limit: int = 6
+    copilot_summary_trigger_message_count: int = 10
+    copilot_max_message_length: int = 4000
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
     risk_history_min_coverage: float = 0.8
@@ -42,6 +45,12 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = None
     openrouter_report_model: str = "qwen/qwen3.6-plus"
     openrouter_repair_model: str = "qwen/qwen3.6-flash"
+    openrouter_copilot_model: str = "qwen/qwen3.6-plus"
+    openrouter_copilot_instant_model: str = "qwen/qwen3.6-flash"
+    openrouter_copilot_thinking_model: str = "qwen/qwen3.6-plus"
+    openrouter_copilot_max_tokens: int = 1800
+    openrouter_copilot_summary_model: str = "qwen/qwen3.6-flash"
+    openrouter_copilot_summary_max_tokens: int = 700
     openrouter_use_review_pass: bool = False
     openrouter_review_model: str = "deepseek/deepseek-r1"
     openrouter_review_max_tokens: int = 2500

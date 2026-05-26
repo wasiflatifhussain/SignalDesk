@@ -14,14 +14,14 @@ export function AuthStatus() {
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <span className="max-w-[16rem] truncate text-sm text-muted">
+    <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+      <span className="min-w-0 max-w-[13rem] truncate text-sm text-muted sm:max-w-[16rem]">
         {session.user.email}
       </span>
       <button
         type="button"
         onClick={() => void signOut()}
-        className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:border-accent"
+        className="shrink-0 rounded-full border border-line px-3 py-2 text-sm font-semibold hover:border-accent sm:px-4"
       >
         Sign out
       </button>

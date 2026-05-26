@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.routes.copilot import router as copilot_router
 from app.api.routes.health import router as health_router
 from app.api.routes.market import router as market_router
 from app.api.routes.portfolio import router as portfolio_router
@@ -12,3 +13,4 @@ api_router.include_router(portfolio_router)
 api_router.include_router(market_router)
 api_router.include_router(risk_router)
 api_router.include_router(reports_router)
+api_router.include_router(copilot_router)
