@@ -10,6 +10,13 @@ from app.models import Portfolio, Report, User
 from app.schemas import ReportListItemRead, ReportRead, ReportRunRead
 from app.services.portfolio_context import get_current_user_portfolio
 from app.services.report_generator import generate_report
+from app.services.usage_limiter import (
+    UsageAction,
+    UsageLimitExceeded,
+    ensure_usage_allowed,
+    record_usage_event,
+    usage_limit_error_detail,
+)
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 logger = get_logger(__name__)
@@ -68,7 +75,33 @@ def run_report(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Add at least one holding before running a report.",
         )
+    try:
+        ensure_usage_allowed(db, user_id=current_user.id, action_type=UsageAction.REPORT_RUN)
+    except UsageLimitExceeded as exc:
+        logger.info(
+            "Report run rejected user_id=%s reason=usage_limit scope=%s used=%s limit=%s",
+            current_user.id,
+            exc.status.scope,
+            exc.status.used,
+            exc.status.limit,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=usage_limit_error_detail(exc.status),
+        ) from exc
+
     report = generate_report(db, portfolio)
+    record_usage_event(
+        db,
+        user_id=current_user.id,
+        action_type=UsageAction.REPORT_RUN,
+        resource_type="report",
+        resource_id=report.id,
+        provider=report.ai_provider,
+        model=report.ai_model,
+        metadata={"status": report.status},
+    )
+    db.commit()
     logger.info("Report run response user_id=%s report_id=%s status=%s", current_user.id, report.id, report.status)
     return {"report_id": report.id, "status": report.status}
 

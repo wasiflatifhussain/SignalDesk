@@ -31,6 +31,22 @@ from app.services.report_validator import (
 logger = get_logger(__name__)
 
 
+def _public_ai_failure_message(exc: Exception) -> str:
+    if isinstance(exc, AIProviderError):
+        labels = {
+            "missing_api_key": "OpenRouter is not configured, so deterministic fallback analysis was used.",
+            "request_failed": "The AI provider request failed, so deterministic fallback analysis was used.",
+            "invalid_response": "The AI provider returned an invalid response, so deterministic fallback analysis was used.",
+        }
+        return labels.get(
+            exc.code,
+            "AI narrative generation was unavailable, so deterministic fallback analysis was used.",
+        )
+    if isinstance(exc, ReportValidationError):
+        return "The AI response could not be validated, so deterministic fallback analysis was used."
+    return "AI narrative generation was unavailable, so deterministic fallback analysis was used."
+
+
 def _deterministic_news_impact(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "news_id": item.get("news_id") or "unknown",
@@ -456,12 +472,12 @@ def _generate_ai_analysis(report_json: dict[str, Any]) -> tuple[dict[str, Any], 
             synthesis_response.model,
         )
     except (AIProviderError, ReportValidationError) as exc:
-        reason = str(exc)
+        reason = _public_ai_failure_message(exc)
         logger.error(
             "AI report generation failed; using deterministic fallback model=%s repair_attempted=%s error=%s",
             settings.openrouter_report_model,
             repair_attempted,
-            reason,
+            exc,
         )
         return (
             _fallback_ai_analysis(report_json, reason),
@@ -521,9 +537,12 @@ def generate_report(db: Session, portfolio: Portfolio) -> Report:
             ai_metadata.get("status"),
             ai_model,
         )
-    except Exception as exc:
+    except Exception:
         report.status = "failed"
-        report.error_message = str(exc)
+        report.error_message = (
+            "Report generation failed before completion. Please try again after checking "
+            "portfolio market data and backend configuration."
+        )
         logger.exception("Report generation failed report_id=%s portfolio_id=%s", report.id, portfolio.id)
     db.commit()
     db.refresh(report)

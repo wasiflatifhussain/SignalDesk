@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { AppNav } from "@/components/app-nav";
 import { useAuth } from "@/components/auth";
 import { ReportCopilotPanel } from "@/components/reports/report-copilot-panel";
-import { getReport, Report } from "@/lib/api";
+import { getApiErrorMessage, getReport, Report } from "@/lib/api";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -88,7 +88,7 @@ export default function ReportPage() {
         setReport(nextReport);
       } catch (err) {
         if (!active) return;
-        const message = err instanceof Error ? err.message : "Unable to load report.";
+        const message = getApiErrorMessage(err, "Unable to load report.");
         setError(message);
         toast.error(message);
       } finally {
@@ -214,7 +214,18 @@ export default function ReportPage() {
           {error}
         </section>
       ) : !report || !data ? (
-        <section className="py-12 text-muted">Report data is unavailable.</section>
+        <section className="mt-8 rounded-[1.5rem] border border-red-200 bg-red-50 p-6 text-red-950">
+          <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-red-800">
+            Report unavailable
+          </p>
+          <h1 className="mt-3 text-2xl font-semibold">
+            {report?.status === "failed" ? "Report generation failed" : "Report data is unavailable"}
+          </h1>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-red-900">
+            {report?.error_message ??
+              "This report does not include a readable report snapshot. Try running a fresh risk analysis from the portfolio workspace."}
+          </p>
+        </section>
       ) : (
         <div className="space-y-6 py-6 sm:space-y-8 sm:py-8">
           <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">

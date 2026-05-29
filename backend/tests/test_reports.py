@@ -10,7 +10,7 @@ from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.db.session import Base, get_db
 from app.main import app
-from app.models import Holding, MarketQuote, NewsArticle, NewsArticleTicker, Portfolio, Report, User
+from app.models import Holding, MarketQuote, NewsArticle, NewsArticleTicker, Portfolio, Report, UsageEvent, User
 from app.services import news_fetcher
 from app.services.news_ranker import rank_news
 from app.services.report_validator import parse_ai_report_analysis
@@ -46,6 +46,7 @@ def setup_function() -> None:
 
 
 def teardown_function() -> None:
+    app.dependency_overrides.pop(get_db, None)
     app.dependency_overrides.pop(get_current_user, None)
     get_settings.cache_clear()
 
@@ -110,6 +111,59 @@ def test_run_report_creates_completed_report(monkeypatch) -> None:
             "high",
             "unavailable",
         }
+        usage_event = db.query(UsageEvent).filter(UsageEvent.action_type == "report_run").one()
+        portfolio = db.get(Portfolio, report.portfolio_id)
+        assert portfolio is not None
+        assert usage_event.user_id == portfolio.user_id
+        assert usage_event.resource_type == "report"
+        assert usage_event.resource_id == str(report.id)
+
+
+def test_run_report_stores_sanitized_failure_message(monkeypatch) -> None:
+    from app.services import report_generator
+
+    def fail_context(*args, **kwargs):
+        raise RuntimeError("raw provider failure user_id=user_secret")
+
+    monkeypatch.setattr(report_generator, "build_report_context", fail_context)
+    with TestingSessionLocal() as db:
+        _seed_user_portfolio(db)
+
+    response = client.post("/api/reports/run")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "failed"
+
+    with TestingSessionLocal() as db:
+        report = db.get(Report, body["report_id"])
+        assert report is not None
+        assert report.error_message is not None
+        assert "Report generation failed before completion" in report.error_message
+        assert "user_secret" not in report.error_message
+
+
+def test_run_report_returns_429_when_daily_user_limit_reached(monkeypatch) -> None:
+    monkeypatch.setenv("OPENROUTER_ENABLED", "false")
+    monkeypatch.setenv("USAGE_LIMIT_REPORT_RUNS_PER_USER_PER_DAY", "0")
+    get_settings.cache_clear()
+    with TestingSessionLocal() as db:
+        _seed_user_portfolio(db)
+
+    response = client.post("/api/reports/run")
+
+    assert response.status_code == 201
+
+    monkeypatch.setenv("USAGE_LIMIT_REPORT_RUNS_PER_USER_PER_DAY", "1")
+    get_settings.cache_clear()
+    response = client.post("/api/reports/run")
+
+    assert response.status_code == 429
+    detail = response.json()["detail"]
+    assert detail["code"] == "usage_limit_reached"
+    assert detail["action_type"] == "report_run"
+    assert detail["scope"] == "user"
+    assert detail["remaining"] == 0
 
 
 def test_read_report_denies_cross_user_access() -> None:

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import {
   createHolding,
   deleteHolding,
+  getApiErrorMessage,
   getPortfolio,
   getRiskSnapshot,
   Holding,
@@ -154,7 +155,7 @@ function toastMessage(message: string): string {
 }
 
 function errorMessage(err: unknown, fallback: string): string {
-  return toastMessage(err instanceof Error ? err.message : fallback);
+  return toastMessage(getApiErrorMessage(err, fallback));
 }
 
 export function PortfolioWorkspace() {
@@ -167,8 +168,10 @@ export function PortfolioWorkspace() {
     average_cost: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [portfolioError, setPortfolioError] = useState<string | null>(null);
   const [riskSnapshot, setRiskSnapshot] = useState<RiskSnapshot | null>(null);
   const [isRiskLoading, setIsRiskLoading] = useState(true);
+  const [riskError, setRiskError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRunningReport, setIsRunningReport] = useState(false);
@@ -189,10 +192,14 @@ export function PortfolioWorkspace() {
 
   const loadRiskSnapshot = useCallback(async () => {
     setIsRiskLoading(true);
+    setRiskError(null);
     try {
       setRiskSnapshot(await getRiskSnapshot());
     } catch (err) {
-      toast.error(errorMessage(err, "Unable to load risk snapshot."));
+      const message = errorMessage(err, "Unable to load risk snapshot.");
+      setRiskError(message);
+      setRiskSnapshot(null);
+      toast.error(message);
     } finally {
       setIsRiskLoading(false);
     }
@@ -200,11 +207,14 @@ export function PortfolioWorkspace() {
 
   const loadPortfolio = useCallback(async () => {
     setIsLoading(true);
+    setPortfolioError(null);
     try {
       applyPortfolio(await getPortfolio());
       await loadRiskSnapshot();
     } catch (err) {
-      toast.error(errorMessage(err, "Unable to load portfolio."));
+      const message = errorMessage(err, "Unable to load portfolio.");
+      setPortfolioError(message);
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -396,6 +406,15 @@ export function PortfolioWorkspace() {
     try {
       const result = await runReport();
       setLatestReportId(result.report_id);
+      if (result.status === "failed") {
+        toast.error("Report generation failed. Open the report to review the failure details.", {
+          action: {
+            label: "Open",
+            onClick: () => router.push(`/reports/${result.report_id}`),
+          },
+        });
+        return;
+      }
       toast.success("Risk analysis report is ready.", {
         action: {
           label: "Open",
@@ -557,6 +576,24 @@ export function PortfolioWorkspace() {
             </div>
           </form>
         </div>
+      ) : null}
+
+      {portfolioError && !portfolio ? (
+        <InlineError
+          title="Portfolio could not be loaded"
+          message={portfolioError}
+          actionLabel="Retry"
+          onAction={() => void loadPortfolio()}
+        />
+      ) : (
+        <>
+      {portfolioError ? (
+        <InlineError
+          title="Portfolio refresh failed"
+          message={portfolioError}
+          actionLabel="Retry"
+          onAction={() => void loadPortfolio()}
+        />
       ) : null}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -724,7 +761,12 @@ export function PortfolioWorkspace() {
         </section>
       </section>
 
-      <RiskSnapshotPanel snapshot={riskSnapshot} isLoading={isRiskLoading} />
+      <RiskSnapshotPanel
+        snapshot={riskSnapshot}
+        isLoading={isRiskLoading}
+        error={riskError}
+        onRetry={() => void loadRiskSnapshot()}
+      />
 
       <section className="overflow-hidden rounded-[1.75rem] border border-line bg-card/90 shadow-xl shadow-stone-900/10">
         <div className="flex flex-col justify-between gap-3 border-b border-line p-5 sm:flex-row sm:items-end sm:p-6">
@@ -886,16 +928,52 @@ export function PortfolioWorkspace() {
           </table>
         </div>
       </section>
+        </>
+      )}
     </div>
+  );
+}
+
+function InlineError({
+  title,
+  message,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  message: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <section className="rounded-[1.25rem] border border-red-200 bg-red-50 p-5 text-red-950 shadow-lg shadow-stone-900/5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="font-semibold">{title}</h2>
+          <p className="mt-2 text-sm leading-6 text-red-900">{message}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onAction}
+          className="shrink-0 rounded-full border border-red-300 bg-white/70 px-4 py-2 text-sm font-semibold text-red-900 hover:bg-white"
+        >
+          {actionLabel}
+        </button>
+      </div>
+    </section>
   );
 }
 
 function RiskSnapshotPanel({
   snapshot,
   isLoading,
+  error,
+  onRetry,
 }: {
   snapshot: RiskSnapshot | null;
   isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }) {
   const metrics = snapshot
     ? [
@@ -964,6 +1042,20 @@ function RiskSnapshotPanel({
 
       {isLoading ? (
         <div className="py-10 text-muted">Calculating risk snapshot...</div>
+      ) : error ? (
+        <div className="py-10">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-950">
+            <p className="font-semibold">Unable to load risk snapshot.</p>
+            <p className="mt-2 text-sm leading-6 text-red-900">{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-4 rounded-full border border-red-300 bg-white/70 px-4 py-2 text-sm font-semibold text-red-900 hover:bg-white"
+            >
+              Retry risk snapshot
+            </button>
+          </div>
+        </div>
       ) : !snapshot ? (
         <div className="py-10 text-muted">Risk snapshot is unavailable.</div>
       ) : (

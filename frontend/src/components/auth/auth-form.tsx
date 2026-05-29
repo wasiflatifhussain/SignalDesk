@@ -10,10 +10,12 @@ export function AuthForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+    setFormError(null);
     try {
       const result =
         mode === "sign-in"
@@ -21,6 +23,7 @@ export function AuthForm() {
           : await supabase.auth.signUp({ email, password });
 
       if (result.error) {
+        setFormError(result.error.message);
         toast.error(result.error.message);
         return;
       }
@@ -33,6 +36,10 @@ export function AuthForm() {
       }
 
       toast.success("Signed in.");
+    } catch {
+      const message = "Authentication service is unavailable. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -52,6 +59,11 @@ export function AuthForm() {
       </p>
 
       <form onSubmit={submit} className="mt-6 grid gap-4">
+        {formError ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900">
+            {formError}
+          </p>
+        ) : null}
         <label className="grid gap-2 text-sm font-semibold">
           Email
           <input
@@ -90,7 +102,10 @@ export function AuthForm() {
 
       <button
         type="button"
-        onClick={() => setMode(mode === "sign-in" ? "sign-up" : "sign-in")}
+        onClick={() => {
+          setFormError(null);
+          setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+        }}
         className="mt-4 text-sm font-semibold text-accent-dark"
       >
         {mode === "sign-in"

@@ -8,6 +8,7 @@ from app.db.session import Base
 
 if TYPE_CHECKING:
     from app.models.portfolio import Portfolio
+    from app.models.usage import UsageEvent
 
 
 class User(Base):
@@ -24,3 +25,4 @@ class User(Base):
     )
 
     portfolios: Mapped[list["Portfolio"]] = relationship(back_populates="owner")
+    usage_events: Mapped[list["UsageEvent"]] = relationship(back_populates="user")

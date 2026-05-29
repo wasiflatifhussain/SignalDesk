@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -7,7 +9,7 @@ from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.db.session import Base, get_db
 from app.main import app
-from app.models import CopilotConversation, CopilotMessage, Portfolio, Report, User
+from app.models import CopilotConversation, CopilotMessage, Portfolio, Report, UsageEvent, User
 
 engine = create_engine(
     "sqlite+pysqlite:///:memory:",
@@ -115,6 +117,85 @@ def test_create_report_message_stores_user_and_fallback_assistant(monkeypatch) -
             .all()
         )
         assert [message.role for message in messages] == ["user", "assistant"]
+        usage_event = db.query(UsageEvent).filter(UsageEvent.action_type == "copilot_message").one()
+        assert usage_event.user_id == 1
+        assert usage_event.resource_type == "report"
+        assert usage_event.resource_id == str(report_id)
+        assert usage_event.metadata_json == {
+            "mode": "thinking",
+            "confidence": "low",
+            "needs_more_data": True,
+            "error": True,
+        }
+
+
+def test_create_report_message_sanitizes_provider_failure(monkeypatch) -> None:
+    from app.services import copilot_service
+    from app.services.ai import AIProviderError
+
+    class FailingProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            raise AIProviderError(
+                "OpenRouter request failed with status 400: user_id=user_secret",
+                code="request_failed",
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_service, "get_ai_provider", lambda: FailingProvider())
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Why is this report high risk?"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    error_message = body["assistant_message"]["error_message"]
+    assert error_message == "AI answer service request failed. Please try again after checking the AI model configuration."
+    assert "user_secret" not in error_message
+
+
+def test_create_report_message_returns_429_when_daily_user_limit_reached(monkeypatch) -> None:
+    monkeypatch.setenv("COPILOT_MAX_MESSAGE_LENGTH", "4000")
+    monkeypatch.setenv("COPILOT_SUMMARY_TRIGGER_MESSAGE_COUNT", "100")
+    monkeypatch.setenv("USAGE_LIMIT_COPILOT_MESSAGES_PER_USER_PER_DAY", "1")
+    monkeypatch.setenv("OPENROUTER_ENABLED", "false")
+    get_settings.cache_clear()
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        db.add(
+            UsageEvent(
+                user_id=1,
+                action_type="copilot_message",
+                resource_type="report",
+                resource_id=str(report.id),
+                created_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Why is this high risk?"},
+    )
+
+    assert response.status_code == 429
+    detail = response.json()["detail"]
+    assert detail["code"] == "usage_limit_reached"
+    assert detail["action_type"] == "copilot_message"
+    assert detail["scope"] == "user"
+    assert detail["remaining"] == 0
+
+    with TestingSessionLocal() as db:
+        assert db.query(CopilotMessage).count() == 0
 
 
 def test_copilot_messages_deny_cross_user_report_access() -> None:
