@@ -366,13 +366,13 @@ export function PortfolioWorkspace() {
         void loadRiskSnapshot();
       }
       if (added.length > 0) {
-        toast.success(`Added demo holdings: ${added.join(", ")}.`);
+        toast.success(`Added sample holdings: ${added.join(", ")}.`);
       }
       if (skipped.length > 0 && added.length === 0 && failed.length === 0) {
-        toast.info("Demo holdings are already in your portfolio.");
+        toast.info("Sample holdings are already in your portfolio.");
       }
       if (failed.length > 0) {
-        toast.warning(`Some demo holdings could not be added. ${failed.join(" ")}`);
+        toast.warning(`Some sample holdings could not be added. ${failed.join(" ")}`);
       }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to add sample holdings."));
@@ -639,7 +639,7 @@ export function PortfolioWorkspace() {
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
             Enter what you own. SignalDesk fetches current price data from Alpha
-            Vantage before a holding can be added to the demo portfolio.
+            Vantage before a holding can be added to the portfolio.
           </p>
 
           <div className="mt-6 grid gap-4">
@@ -700,7 +700,7 @@ export function PortfolioWorkspace() {
               disabled={isSaving}
               className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Add demo holdings
+              Add sample holdings
             </button>
           </div>
         </form>

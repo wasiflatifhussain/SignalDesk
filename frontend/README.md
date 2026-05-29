@@ -178,7 +178,7 @@ What the UI supports:
 - add holdings
 - edit holdings
 - delete holdings
-- add sample/demo holdings
+- add sample holdings
 - refresh one ticker or all market data
 - run a report
 - view allocation, totals, holdings table, and risk snapshot

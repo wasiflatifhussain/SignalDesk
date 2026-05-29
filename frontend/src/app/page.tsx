@@ -1,11 +1,11 @@
 import { AppNav } from "@/components/app-nav";
+import { HomeCta } from "@/components/home/home-cta";
 import { getHealth } from "@/lib/api";
-import Link from "next/link";
 
 const productStatus = [
   ["Portfolio workspace", "Live"],
   ["Risk report pipeline", "Live"],
-  ["AI narrative layer", "Next"],
+  ["Report copilot", "Live"],
 ];
 
 export default async function Home() {
@@ -25,22 +25,9 @@ export default async function Home() {
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-muted">
             SignalDesk combines portfolio holdings, market data, risk metrics, news sentiment,
-            and AI-ready interpretation into one report-first workflow.
+            and report-grounded AI analysis into one workflow.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/portfolio"
-              className="rounded-full bg-accent px-6 py-3 text-center font-semibold text-white shadow-lg shadow-teal-900/10 hover:bg-accent-dark"
-            >
-              Open Portfolio Workspace
-            </Link>
-            <Link
-              href="/reports"
-              className="rounded-full border border-line px-6 py-3 text-center font-semibold text-accent-dark hover:border-accent"
-            >
-              View Reports
-            </Link>
-          </div>
+          <HomeCta />
         </div>
 
         <aside className="rounded-[2rem] border border-line bg-card/85 p-5 shadow-2xl shadow-stone-900/10 backdrop-blur sm:p-6">

@@ -9,14 +9,14 @@ export default function PortfolioPage() {
 
       <section className="py-8 sm:py-10">
         <p className="font-mono text-xs font-semibold uppercase tracking-[0.3em] text-accent-dark">
-          Phase 4
+          Portfolio analysis
         </p>
         <h1 className="mt-4 max-w-4xl text-4xl font-semibold tracking-[-0.06em] sm:text-5xl">
           Portfolio Workspace
         </h1>
         <p className="mt-4 max-w-3xl text-lg leading-8 text-muted">
-          Add holdings, refresh Alpha Vantage market data, then review baseline value, P/L,
-          weights, company metadata, and allocation.
+          Add holdings, refresh market data, then review value, P/L, weights, company
+          metadata, allocation, and deterministic risk.
         </p>
       </section>
 
