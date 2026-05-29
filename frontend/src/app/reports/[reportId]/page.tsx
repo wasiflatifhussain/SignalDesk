@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { AppNav } from "@/components/app-nav";
 import { useAuth } from "@/components/auth";
 import { ReportCopilotPanel } from "@/components/reports/report-copilot-panel";
-import { getReport, Report } from "@/lib/api";
+import { getApiErrorMessage, getReport, Report } from "@/lib/api";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -88,7 +88,7 @@ export default function ReportPage() {
         setReport(nextReport);
       } catch (err) {
         if (!active) return;
-        const message = err instanceof Error ? err.message : "Unable to load report.";
+        const message = getApiErrorMessage(err, "Unable to load report.");
         setError(message);
         toast.error(message);
       } finally {

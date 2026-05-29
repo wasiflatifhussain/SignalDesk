@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     usage_limit_report_runs_per_user_per_day: int = 5
     usage_limit_copilot_messages_per_user_per_day: int = 30
     usage_limit_market_refreshes_per_user_per_day: int = 10
+    usage_limit_global_ai_actions_per_day: int = 100
+    usage_limit_global_expensive_actions_per_day: int = 200
+    usage_market_refresh_cooldown_seconds: int = 120
     risk_lookback_days: int = 90
     risk_trading_days_per_year: int = 252
     risk_history_min_coverage: float = 0.8

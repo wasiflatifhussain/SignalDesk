@@ -673,6 +673,8 @@ Protect paid APIs and AI credits before sharing the demo while keeping limits fa
 
 ### 8C: Global Safety Caps
 
+**Status:** Complete
+
 * Add optional global daily caps as an emergency brake.
 * Suggested defaults:
   * `USAGE_LIMIT_GLOBAL_AI_ACTIONS_PER_DAY=100`
@@ -681,6 +683,8 @@ Protect paid APIs and AI credits before sharing the demo while keeping limits fa
 
 ### 8D: Backend Enforcement
 
+**Status:** Complete
+
 * Enforce limits on report generation.
 * Enforce limits on copilot questions.
 * Enforce limits/cooldowns on manual market or news refreshes.
@@ -688,11 +692,15 @@ Protect paid APIs and AI credits before sharing the demo while keeping limits fa
 
 ### 8E: Frontend Limit UX
 
+**Status:** Complete
+
 * Show clear daily-limit messages for reports, copilot, and refreshes.
 * Disable or soften expensive action buttons when a known limit is reached.
 * Avoid exposing raw provider/backend error text in the UI.
 
 ### 8F: Provider Cooldowns
+
+**Status:** Complete
 
 * Prevent repeated manual refresh clicks from burning Alpha Vantage quota.
 * Reuse stored/cached data when it is still fresh.

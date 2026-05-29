@@ -338,6 +338,39 @@ export type HoldingPayload = {
   average_cost: number;
 };
 
+export type UsageLimitDetail = {
+  code: "usage_limit_reached";
+  message: string;
+  action_type: string;
+  scope: "user" | "global_ai" | "global_expensive" | string;
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  reset_at: string;
+};
+
+type ApiErrorBody = {
+  detail?: string | UsageLimitDetail | { message?: string; code?: string };
+};
+
+export class ApiError extends Error {
+  status: number;
+  detail: ApiErrorBody["detail"] | null;
+
+  constructor(message: string, status: number, detail: ApiErrorBody["detail"] | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message || fallback;
+  if (err instanceof Error) return err.message || fallback;
+  return fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = await getAccessToken();
 
@@ -352,13 +385,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let message = `Request failed with status ${response.status}`;
+    let detail: ApiErrorBody["detail"] | null = null;
     try {
-      const body = (await response.json()) as { detail?: string };
-      message = body.detail ?? message;
+      const body = (await response.json()) as ApiErrorBody;
+      detail = body.detail ?? null;
+      if (typeof body.detail === "string") {
+        message = body.detail;
+      } else if (body.detail && typeof body.detail.message === "string") {
+        message = body.detail.message;
+      }
     } catch {
       // Keep the generic message when the backend does not return JSON.
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status, detail);
   }
 
   return (await response.json()) as T;

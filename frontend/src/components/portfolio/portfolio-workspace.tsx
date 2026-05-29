@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import {
   createHolding,
   deleteHolding,
+  getApiErrorMessage,
   getPortfolio,
   getRiskSnapshot,
   Holding,
@@ -154,7 +155,7 @@ function toastMessage(message: string): string {
 }
 
 function errorMessage(err: unknown, fallback: string): string {
-  return toastMessage(err instanceof Error ? err.message : fallback);
+  return toastMessage(getApiErrorMessage(err, fallback));
 }
 
 export function PortfolioWorkspace() {

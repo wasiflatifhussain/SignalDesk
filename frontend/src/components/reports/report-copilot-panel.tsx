@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   CopilotMode,
   CopilotMessage,
+  getApiErrorMessage,
   getCopilotMessages,
   sendCopilotMessage,
 } from "@/lib/api";
@@ -120,7 +121,7 @@ export function ReportCopilotPanel({
         setMessages(response.messages);
       } catch (err) {
         if (!active) return;
-        const message = err instanceof Error ? err.message : "Unable to load copilot messages.";
+        const message = getApiErrorMessage(err, "Unable to load copilot messages.");
         setError(message);
       } finally {
         if (active) setIsLoading(false);
@@ -164,7 +165,7 @@ export function ReportCopilotPanel({
         response.assistant_message,
       ]);
     } catch (err) {
-      const nextError = err instanceof Error ? err.message : "Unable to send copilot message.";
+      const nextError = getApiErrorMessage(err, "Unable to send copilot message.");
       setError(nextError);
       toast.error(nextError);
       setDraft(message);
