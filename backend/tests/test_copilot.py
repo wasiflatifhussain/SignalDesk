@@ -129,6 +129,39 @@ def test_create_report_message_stores_user_and_fallback_assistant(monkeypatch) -
         }
 
 
+def test_create_report_message_sanitizes_provider_failure(monkeypatch) -> None:
+    from app.services import copilot_service
+    from app.services.ai import AIProviderError
+
+    class FailingProvider:
+        name = "openrouter"
+
+        def complete(self, request):
+            raise AIProviderError(
+                "OpenRouter request failed with status 400: user_id=user_secret",
+                code="request_failed",
+            )
+
+    monkeypatch.setenv("OPENROUTER_ENABLED", "true")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    get_settings.cache_clear()
+    monkeypatch.setattr(copilot_service, "get_ai_provider", lambda: FailingProvider())
+    with TestingSessionLocal() as db:
+        _, report = _seed_report(db)
+        report_id = report.id
+
+    response = client.post(
+        f"/api/reports/{report_id}/messages",
+        json={"message": "Why is this report high risk?"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    error_message = body["assistant_message"]["error_message"]
+    assert error_message == "AI answer service request failed. Please try again after checking the AI model configuration."
+    assert "user_secret" not in error_message
+
+
 def test_create_report_message_returns_429_when_daily_user_limit_reached(monkeypatch) -> None:
     monkeypatch.setenv("COPILOT_MAX_MESSAGE_LENGTH", "4000")
     monkeypatch.setenv("COPILOT_SUMMARY_TRIGGER_MESSAGE_COUNT", "100")

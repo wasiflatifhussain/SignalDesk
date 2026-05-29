@@ -119,6 +119,30 @@ def test_run_report_creates_completed_report(monkeypatch) -> None:
         assert usage_event.resource_id == str(report.id)
 
 
+def test_run_report_stores_sanitized_failure_message(monkeypatch) -> None:
+    from app.services import report_generator
+
+    def fail_context(*args, **kwargs):
+        raise RuntimeError("raw provider failure user_id=user_secret")
+
+    monkeypatch.setattr(report_generator, "build_report_context", fail_context)
+    with TestingSessionLocal() as db:
+        _seed_user_portfolio(db)
+
+    response = client.post("/api/reports/run")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "failed"
+
+    with TestingSessionLocal() as db:
+        report = db.get(Report, body["report_id"])
+        assert report is not None
+        assert report.error_message is not None
+        assert "Report generation failed before completion" in report.error_message
+        assert "user_secret" not in report.error_message
+
+
 def test_run_report_returns_429_when_daily_user_limit_reached(monkeypatch) -> None:
     monkeypatch.setenv("OPENROUTER_ENABLED", "false")
     monkeypatch.setenv("USAGE_LIMIT_REPORT_RUNS_PER_USER_PER_DAY", "0")

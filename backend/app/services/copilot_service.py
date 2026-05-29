@@ -61,6 +61,19 @@ def _fallback_answer(reason: str) -> CopilotAnswer:
     )
 
 
+def _public_copilot_failure_message(exc: Exception) -> str:
+    if isinstance(exc, AIProviderError):
+        labels = {
+            "missing_api_key": "OpenRouter API key is not configured.",
+            "request_failed": "AI answer service request failed. Please try again after checking the AI model configuration.",
+            "invalid_response": "AI answer service returned an invalid response. Please try again.",
+        }
+        return labels.get(exc.code, "AI answer service was unavailable. Please try again.")
+    if isinstance(exc, CopilotValidationError):
+        return "AI answer service returned a response that could not be validated. Please try again."
+    return "AI answer service was unavailable. Please try again."
+
+
 def _usage_value(metadata: dict[str, Any], key: str) -> int | None:
     usage = metadata.get("usage")
     if not isinstance(usage, dict):
@@ -168,4 +181,4 @@ def answer_copilot_question(
             return _to_answer(parsed, model=repair_response.model, metadata=repair_response.raw_metadata)
     except (AIProviderError, CopilotValidationError) as exc:
         logger.warning("Copilot answer failed report_id=%s error=%s", report.id, exc)
-        return _fallback_answer(str(exc))
+        return _fallback_answer(_public_copilot_failure_message(exc))
