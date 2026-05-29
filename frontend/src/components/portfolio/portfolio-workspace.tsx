@@ -366,13 +366,13 @@ export function PortfolioWorkspace() {
         void loadRiskSnapshot();
       }
       if (added.length > 0) {
-        toast.success(`Added demo holdings: ${added.join(", ")}.`);
+        toast.success(`Added sample holdings: ${added.join(", ")}.`);
       }
       if (skipped.length > 0 && added.length === 0 && failed.length === 0) {
-        toast.info("Demo holdings are already in your portfolio.");
+        toast.info("Sample holdings are already in your portfolio.");
       }
       if (failed.length > 0) {
-        toast.warning(`Some demo holdings could not be added. ${failed.join(" ")}`);
+        toast.warning(`Some sample holdings could not be added. ${failed.join(" ")}`);
       }
     } catch (err) {
       toast.error(errorMessage(err, "Unable to add sample holdings."));
@@ -441,12 +441,12 @@ export function PortfolioWorkspace() {
   return (
     <div className="space-y-8">
       {isRunningReport && isReportModalOpen ? (
-        <div className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-center justify-center bg-stone-950/45 px-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-end justify-center bg-stone-950/45 px-3 py-3 backdrop-blur-sm sm:items-center sm:px-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="report-generation-title"
-            className="w-full max-w-md rounded-[1.5rem] border border-line bg-card p-6 shadow-2xl shadow-stone-950/20"
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[1.25rem] border border-line bg-card p-5 shadow-2xl shadow-stone-950/20 sm:rounded-[1.5rem] sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -482,7 +482,7 @@ export function PortfolioWorkspace() {
       ) : null}
       {editingHolding ? (
         <div
-          className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-center justify-center bg-stone-950/45 px-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex h-[100dvh] min-h-screen w-screen items-end justify-center bg-stone-950/45 px-3 py-3 backdrop-blur-sm sm:items-center sm:px-4"
           onClick={closeEditModal}
         >
           <form
@@ -491,7 +491,7 @@ export function PortfolioWorkspace() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-holding-title"
-            className="w-full max-w-md rounded-[1.5rem] border border-line bg-card p-6 shadow-2xl shadow-stone-950/20"
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[1.25rem] border border-line bg-card p-5 shadow-2xl shadow-stone-950/20 sm:rounded-[1.5rem] sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -599,26 +599,30 @@ export function PortfolioWorkspace() {
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Total Value"
-          value={formatCurrency(portfolio?.summary.total_value ?? 0)}
+          value={portfolio ? formatCurrency(portfolio.summary.total_value) : "Loading"}
+          isLoading={isLoading && !portfolio}
         />
         <SummaryCard
           label="Unrealized P/L"
-          value={formatSignedCurrency(
-            portfolio?.summary.total_unrealized_pl ?? 0,
-          )}
-          detail={formatPercent(
-            portfolio?.summary.total_unrealized_pl_pct ?? 0,
-          )}
-          valueClass={plClass(portfolio?.summary.total_unrealized_pl ?? 0)}
+          value={
+            portfolio
+              ? formatSignedCurrency(portfolio.summary.total_unrealized_pl)
+              : "Loading"
+          }
+          detail={portfolio ? formatPercent(portfolio.summary.total_unrealized_pl_pct) : undefined}
+          valueClass={portfolio ? plClass(portfolio.summary.total_unrealized_pl) : "text-muted"}
+          isLoading={isLoading && !portfolio}
         />
         <SummaryCard
           label="Holdings"
-          value={`${portfolio?.summary.holdings_count ?? 0}`}
+          value={portfolio ? `${portfolio.summary.holdings_count}` : "Loading"}
+          isLoading={isLoading && !portfolio}
         />
         <SummaryCard
           label="Largest Holding"
-          value={portfolio?.summary.largest_holding_ticker ?? "-"}
-          detail={formatPercent(portfolio?.summary.largest_holding_weight ?? 0)}
+          value={portfolio ? (portfolio.summary.largest_holding_ticker ?? "-") : "Loading"}
+          detail={portfolio ? formatPercent(portfolio.summary.largest_holding_weight) : undefined}
+          isLoading={isLoading && !portfolio}
         />
       </section>
 
@@ -635,7 +639,7 @@ export function PortfolioWorkspace() {
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
             Enter what you own. SignalDesk fetches current price data from Alpha
-            Vantage before a holding can be added to the demo portfolio.
+            Vantage before a holding can be added to the portfolio.
           </p>
 
           <div className="mt-6 grid gap-4">
@@ -696,7 +700,7 @@ export function PortfolioWorkspace() {
               disabled={isSaving}
               className="rounded-full border border-line px-5 py-3 text-center font-semibold hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Add demo holdings
+              Add sample holdings
             </button>
           </div>
         </form>
@@ -1229,22 +1233,28 @@ function SummaryCard({
   value,
   detail,
   valueClass = "text-foreground",
+  isLoading = false,
 }: {
   label: string;
   value: string;
   detail?: string;
   valueClass?: string;
+  isLoading?: boolean;
 }) {
   return (
     <div className="rounded-[1.5rem] border border-line bg-card/90 p-5 shadow-lg shadow-stone-900/5">
       <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-muted">
         {label}
       </p>
-      <div
-        className={`mt-3 text-3xl font-semibold tracking-[-0.04em] ${valueClass}`}
-      >
-        {value}
-      </div>
+      {isLoading ? (
+        <div className="mt-4 h-8 w-32 animate-pulse rounded-full bg-stone-200/80" />
+      ) : (
+        <div
+          className={`mt-3 break-words text-3xl font-semibold tracking-[-0.04em] ${valueClass}`}
+        >
+          {value}
+        </div>
+      )}
       {detail ? (
         <p className="mt-1 font-mono text-sm text-muted">{detail}</p>
       ) : null}

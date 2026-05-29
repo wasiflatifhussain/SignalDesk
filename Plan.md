@@ -842,27 +842,3 @@ Move stale market-data refresh work out of user-triggered requests when the app 
 * A future implementation can use a scheduled worker, cron job, managed background task, or queue-backed worker.
 * Refresh jobs prioritize active tickers, respect provider quotas, and avoid refreshing every stale ticker during a single user action.
 * Usage events and provider metadata added in Phase 8 provide the foundation for future budgeting and observability.
-
-
-Phase 9 should be the “make this demo feel finished” phase. Since the core product works now, I’d split it into practical polish rounds:
-
-9A: Demo Data And Reset Flow
-Seed a clean demo portfolio/report state that always looks good in a walkthrough. Add or document a reset command so the app can be restored before demos.
-
-9B: Empty, Loading, And Error States
-Review Portfolio, Reports, Report Detail, Copilot, auth states, usage-limit states, and market-refresh states. Make sure none of them look broken, raw, or too technical.
-
-9C: Mobile And Responsive Pass
-Do a final pass on navbar, portfolio table, risk cards, report sections, confidence modal, copilot drawer, and action buttons on phone widths.
-
-9D: README And Architecture Docs
-Update setup, env vars, local Postgres/Supabase auth explanation, AI providers, rate limits, report pipeline, copilot memory, and demo commands. This is important for portfolio/CV review.
-
-9E: Test And Build Hardening
-Run full backend tests, frontend build, lint/format checks if available, and fix any warnings or brittle tests. Also verify env examples match the actual required settings.
-
-9F: Demo Script And Screenshots
-Write a short demo path: sign in, add/refresh holdings, run report, inspect confidence, ask copilot, hit usage-limit behavior. Add screenshots or notes for README/portfolio submission.
-
-9G: Final Production Readiness Review
-Check for secret leakage, debug logs, raw tracebacks, fragile env defaults, stale TODOs, user-facing wording, and whether local vs production deployment assumptions are clearly documented.
