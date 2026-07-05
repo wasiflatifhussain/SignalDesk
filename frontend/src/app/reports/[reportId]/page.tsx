@@ -66,6 +66,7 @@ export default function ReportPage() {
   const params = useParams<{ reportId: string }>();
   const reportId = params.reportId;
   const { isAuthLoading, session } = useAuth();
+  const userId = session?.user.id;
   const [report, setReport] = useState<Report | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export default function ReportPage() {
   const [queuedCopilotQuestion, setQueuedCopilotQuestion] = useState<QueuedCopilotQuestion | null>(null);
 
   useEffect(() => {
-    if (isAuthLoading || !session) return;
+    if (isAuthLoading || !userId) return;
 
     let active = true;
     async function loadReport() {
@@ -100,7 +101,7 @@ export default function ReportPage() {
     return () => {
       active = false;
     };
-  }, [isAuthLoading, reportId, session]);
+  }, [isAuthLoading, reportId, userId]);
 
   useEffect(() => {
     if (!isConfidenceOpen && !isCopilotOpen) return;
@@ -395,7 +396,7 @@ export default function ReportPage() {
                   </button>
                 </div>
               </div>
-              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
+              <div className="mt-5 overflow-x-hidden sm:-mr-3 sm:max-h-[46rem] sm:overflow-y-auto sm:pr-3">
                 <div className="grid gap-4">
                 {data.news_impacts.length === 0 ? (
                   <p className="text-sm text-muted">
@@ -494,7 +495,7 @@ export default function ReportPage() {
 
             <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-line bg-card/90 p-4 shadow-lg shadow-stone-900/5 sm:rounded-[1.5rem] sm:p-5">
               <h2 className="text-2xl font-semibold">Holding Notes</h2>
-              <div className="mt-5 -mr-2 max-h-[70vh] overflow-y-auto overflow-x-hidden pr-2 sm:-mr-3 sm:max-h-[46rem] sm:pr-3">
+              <div className="mt-5 overflow-x-hidden sm:-mr-3 sm:max-h-[46rem] sm:overflow-y-auto sm:pr-3">
                 <div className="grid gap-4">
                   {data.holding_notes.map((holding) => (
                     <article key={holding.ticker} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
@@ -575,38 +576,40 @@ export default function ReportPage() {
         </div>
       )}
       {report && data ? (
-        <button
-          type="button"
-          onClick={openReportCopilot}
-          className="group fixed bottom-14 right-4 z-40 flex items-center gap-2 rounded-full border border-accent/25 bg-teal-50 px-4 py-2.5 text-xs font-semibold text-accent-dark shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:border-accent/40 hover:bg-teal-100 hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:bottom-auto sm:right-0 sm:top-[calc(50%+9.25rem)] sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100"
-          aria-label="Open report copilot"
-        >
-          <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
-            Report Copilot
-          </span>
-        </button>
-      ) : null}
-      {shouldShowConfidenceControl ? (
-        <button
-          type="button"
-          onClick={openConfidenceReview}
-          className={`group fixed bottom-3 right-4 z-40 flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold shadow-xl shadow-stone-900/15 transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-2xl hover:shadow-stone-900/20 focus:outline-none focus:ring-2 focus:ring-amber-300/40 sm:bottom-auto sm:right-0 sm:top-1/2 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 sm:hover:scale-100 ${
-            aiReview ? confidenceClass(aiReview.confidence_label) : "border-amber-300 bg-amber-50 text-amber-900"
-          }`}
-          aria-label="Open report confidence review"
-        >
-          <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
-            Report Confidence
-            {aiReview ? (
-              <>
-                <span className="text-muted/60">: </span>
-                <span className="font-bold text-amber-700 transition-colors group-hover:text-amber-900">
-                  {(aiReview.confidence_score * 100).toFixed(0)}%
-                </span>
-              </>
-            ) : null}
-          </span>
-        </button>
+        <div className="fixed bottom-3 left-3 right-3 z-40 grid grid-cols-2 gap-2 rounded-full border border-line bg-card/95 p-1.5 shadow-2xl shadow-stone-900/20 backdrop-blur sm:pointer-events-none sm:bottom-auto sm:left-auto sm:right-0 sm:top-1/2 sm:block sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-0">
+          {shouldShowConfidenceControl ? (
+            <button
+              type="button"
+              onClick={openConfidenceReview}
+              className={`group flex min-h-10 items-center justify-center rounded-full border px-3 py-2 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-300/40 sm:pointer-events-auto sm:fixed sm:right-0 sm:top-1/2 sm:min-h-0 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:shadow-xl sm:shadow-stone-900/15 sm:hover:translate-x-0 sm:hover:-translate-y-1/2 ${
+                aiReview ? confidenceClass(aiReview.confidence_label) : "border-amber-300 bg-amber-50 text-amber-900"
+              }`}
+              aria-label="Open report confidence review"
+            >
+              <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
+                Report Confidence
+                {aiReview ? (
+                  <>
+                    <span className="text-muted/60">: </span>
+                    <span className="font-bold text-amber-700 transition-colors group-hover:text-amber-900">
+                      {(aiReview.confidence_score * 100).toFixed(0)}%
+                    </span>
+                  </>
+                ) : null}
+              </span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={openReportCopilot}
+            className={`${shouldShowConfidenceControl ? "" : "col-span-2"} group flex min-h-10 items-center justify-center rounded-full border border-accent/25 bg-teal-50 px-3 py-2 text-xs font-semibold text-accent-dark transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-teal-100 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-accent/30 sm:pointer-events-auto sm:fixed sm:right-0 sm:top-[calc(50%+9.25rem)] sm:min-h-0 sm:-translate-y-1/2 sm:translate-x-2 sm:rounded-l-2xl sm:rounded-r-none sm:px-3 sm:py-4 sm:shadow-xl sm:shadow-stone-900/15 sm:hover:translate-x-0 sm:hover:-translate-y-1/2`}
+            aria-label="Open report copilot"
+          >
+            <span className="sm:[writing-mode:vertical-rl] sm:rotate-180">
+              Report Copilot
+            </span>
+          </button>
+        </div>
       ) : null}
 
       {isConfidenceOpen && shouldShowConfidenceControl ? (
