@@ -1,14 +1,28 @@
 # SignalDesk Frontend
 
-Next.js frontend for the SignalDesk portfolio workspace, risk analysis report, and report-grounded copilot.
+The frontend is a Next.js application for authentication, portfolio management, deterministic risk viewing, saved report review, and report-grounded copilot interactions.
 
-## Requirements
+## Tech Stack
 
-* Node.js 20+
-* npm
-* SignalDesk backend running on `http://127.0.0.1:8000`
+| Area | Tools |
+| --- | --- |
+| App framework | Next.js |
+| UI | React, TypeScript |
+| Styling | Tailwind CSS |
+| Auth | Supabase JS |
+| Notifications | Sonner |
+| Checks | ESLint, Next.js production build |
 
-## First-Time Setup
+## Local Setup
+
+### Requirements
+
+- Node.js 20+
+- npm
+- Backend running on `http://127.0.0.1:8000`
+- Supabase project credentials for browser auth
+
+### First-Time Setup
 
 Run from the project root:
 
@@ -18,9 +32,17 @@ cp .env.example .env.local
 npm install
 ```
 
-## Start Frontend Server
+### Environment Variables
 
-Use a separate terminal:
+Frontend variables live in `frontend/.env.local`.
+
+```text
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+```
+
+### Start The Frontend
 
 ```bash
 cd frontend
@@ -32,16 +54,6 @@ Frontend URL:
 ```text
 http://localhost:3000
 ```
-
-The frontend reads the backend URL from `NEXT_PUBLIC_API_BASE_URL`.
-
-Default value in `frontend/.env.example`:
-
-```text
-NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
-```
-
-If the backend is running on `127.0.0.1`, either `localhost` or `127.0.0.1` should work locally.
 
 ## Useful Commands
 
@@ -57,89 +69,156 @@ Run production build:
 npm run build
 ```
 
-Run production server after build:
+Run production server:
 
 ```bash
 npm run start
 ```
 
-## Phase 1 Portfolio Workspace
-
-The Portfolio page is available at:
+## Frontend Structure
 
 ```text
-http://localhost:3000/portfolio
+frontend/src/app/                  Route entry points and layout
+frontend/src/app/portfolio/         Portfolio workspace route
+frontend/src/app/reports/           Report list route
+frontend/src/app/reports/[reportId] Report detail route
+frontend/src/components/auth/       Auth provider, gate, form, status UI
+frontend/src/components/home/       Home page components
+frontend/src/components/portfolio/  Portfolio workspace UI
+frontend/src/components/reports/    Report copilot UI
+frontend/src/lib/                   API client, auth helpers, Supabase client
+frontend/src/app/globals.css        Global styles
 ```
 
-Phase 1 uses manual/mock current prices. Real market prices will be added in Phase 2.
+Key files:
 
-## Phase 2 Market Data
+- `src/lib/api.ts` - typed backend API client and normalized API errors
+- `src/lib/auth.ts` - access-token helper for backend calls
+- `src/lib/supabase.ts` - browser Supabase client
+- `src/app/portfolio/page.tsx` - portfolio route wrapper
+- `src/components/portfolio/portfolio-workspace.tsx` - main portfolio workflow
+- `src/app/reports/page.tsx` - saved reports list
+- `src/app/reports/[reportId]/page.tsx` - saved report detail
+- `src/components/reports/report-copilot-panel.tsx` - report copilot drawer
 
-The Portfolio page can refresh Alpha Vantage-backed market data through the backend.
+## Runtime Architecture
 
-Requirements:
+### Auth
 
-* Backend running on `http://127.0.0.1:8000`
-* `ALPHA_VANTAGE_API_KEY` set in `backend/.env`
+The frontend owns the browser Supabase session. `AuthProvider` tracks session state, `AuthGate` protects product routes, and `api.ts` attaches `Authorization: Bearer <token>` to backend requests.
 
-The add-holding form requires Alpha Vantage to fetch the current market price. If the API key is missing or rate-limited, the holding is not added and the UI shows an error.
+### API client
 
-## Phase 3 Risk Snapshot
+Backend response and request types are centralized in `src/lib/api.ts`. Components call typed helpers instead of repeating fetch logic. API errors are normalized so screens can render specific loading, empty, limit, cooldown, and failure states.
 
-The Portfolio page now renders a responsive deterministic risk snapshot from the backend:
+### State model
 
-* largest holding concentration
-* top 3 concentration
-* estimated annualized volatility
-* maximum drawdown
-* sector exposure
-* worst recent holding
-* data coverage notes
+State is scoped close to each workflow:
 
-The section stacks on mobile and keeps the holdings table horizontally scrollable for smaller screens.
+- portfolio state in `PortfolioWorkspace`
+- report list state in the reports route
+- report detail state in the report page
+- copilot message state in `ReportCopilotPanel`
 
-## Phase 4 Supabase Auth
+The app does not currently use a global query cache. The route surface is small enough that explicit reloads after mutations remain easy to follow.
 
-The Portfolio page uses Supabase email/password auth.
+## Product Workflows
 
-Set local frontend auth values in `frontend/.env.local`:
+### Portfolio workspace
+
+The portfolio page loads the current portfolio and risk snapshot, then renders summary cards, allocation, holdings, risk metrics, refresh controls, and report generation controls.
+
+Main backend calls:
+
+- `GET /api/portfolio`
+- `GET /api/portfolio/risk-snapshot`
+- `POST /api/holdings`
+- `PATCH /api/holdings/{holding_id}`
+- `DELETE /api/holdings/{holding_id}`
+- `POST /api/market/refresh`
+- `POST /api/market/refresh/{ticker}`
+- `POST /api/reports/run`
+
+The backend remains the source of truth for portfolio values, weights, P/L, and risk metrics.
+
+### Reports list
+
+The reports route loads saved reports for the signed-in user and links each artifact to its detail page.
+
+Main backend call:
+
+- `GET /api/reports`
+
+### Report detail
+
+The report detail page renders saved report JSON. It displays deterministic metrics, AI-generated sections, ranked news impact, holding notes, client briefing, suggested questions, model metadata, finance disclaimer, and confidence review.
+
+Main backend call:
+
+- `GET /api/reports/{reportId}`
+
+The page does not recompute analysis client-side. It displays the saved artifact generated by the backend.
+
+### Report copilot
+
+The copilot drawer is tied to a single report. It loads saved messages, sends freeform or suggested questions, renders assistant citations, supports instant/thinking mode, and displays fallback responses when the backend cannot generate a full AI answer.
+
+Main backend calls:
+
+- `GET /api/reports/{reportId}/messages`
+- `POST /api/reports/{reportId}/messages`
+
+Suggested questions from the report and client briefing can open the drawer and submit a grounded follow-up.
+
+## Routing
 
 ```text
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+/                   Home / entry page
+/portfolio          Portfolio workspace
+/reports            Saved reports list
+/reports/[reportId] Saved report detail and copilot
 ```
 
-When a user is signed in, API requests include the Supabase access token in the `Authorization`
-header so the FastAPI backend can load that user's portfolio.
-
-Frontend auth flow:
+The product flow is intentionally direct:
 
 ```text
-User signs in with Supabase email/password
--> Supabase stores the browser session
--> API client asks the auth helper for the current access token
--> API client sends Authorization: Bearer <access_token>
--> backend verifies the JWT and loads that user's portfolio
+sign in
+-> manage holdings
+-> refresh market data
+-> inspect risk
+-> run report
+-> review report
+-> ask report-specific follow-up questions
 ```
 
-The frontend does not rely on backend cookies for auth. It sends the Supabase JWT explicitly on each
-API request.
+## Error And Limit States
 
-## Phase 5 Reports
+The UI distinguishes between loading, empty, failed fetch, failed action, backend fallback, limit reached, and refresh cooldown states.
 
-The Portfolio page can run a deterministic risk analysis report. The flow calls:
+Examples:
 
-```text
-POST /api/reports/run
+- portfolio and risk sections show inline retry states
+- auth errors stay visible inline
+- failed report generation renders an explicit failure state
+- copilot failures can still render saved fallback assistant messages
+- usage-limit responses show action-specific messaging instead of raw backend text
+
+## Responsive Behavior
+
+The UI is designed for dense financial information on both desktop and mobile:
+
+- holdings tables use mobile-friendly overflow handling
+- report sections avoid nested scroll traps
+- confidence review adapts to smaller screens
+- copilot uses a drawer on larger screens and a mobile-friendly overlay on smaller screens
+- modals constrain height and scroll internally on short viewports
+
+## Verification
+
+Run the standard frontend checks before sharing or deploying:
+
+```bash
+cd frontend
+npm run lint
+npm run build
 ```
-
-After creation, the app navigates to:
-
-```text
-/reports/{reportId}
-```
-
-The report page renders saved structured JSON: report header, top risk drivers, news impact cards,
-holding-level notes, data warnings, and a client briefing placeholder for the Phase 6 AI pass.
-News cards include deterministic portfolio relevance, sentiment exposure, and news risk scores from
-the saved report JSON.
