@@ -66,6 +66,7 @@ export default function ReportPage() {
   const params = useParams<{ reportId: string }>();
   const reportId = params.reportId;
   const { isAuthLoading, session } = useAuth();
+  const userId = session?.user.id;
   const [report, setReport] = useState<Report | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export default function ReportPage() {
   const [queuedCopilotQuestion, setQueuedCopilotQuestion] = useState<QueuedCopilotQuestion | null>(null);
 
   useEffect(() => {
-    if (isAuthLoading || !session) return;
+    if (isAuthLoading || !userId) return;
 
     let active = true;
     async function loadReport() {
@@ -100,7 +101,7 @@ export default function ReportPage() {
     return () => {
       active = false;
     };
-  }, [isAuthLoading, reportId, session]);
+  }, [isAuthLoading, reportId, userId]);
 
   useEffect(() => {
     if (!isConfidenceOpen && !isCopilotOpen) return;
