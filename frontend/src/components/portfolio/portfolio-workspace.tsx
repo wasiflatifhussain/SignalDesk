@@ -772,8 +772,8 @@ export function PortfolioWorkspace() {
         onRetry={() => void loadRiskSnapshot()}
       />
 
-      <section className="overflow-hidden rounded-[1.75rem] border border-line bg-card/90 shadow-xl shadow-stone-900/10">
-        <div className="flex flex-col justify-between gap-3 border-b border-line p-5 sm:flex-row sm:items-end sm:p-6">
+      <section className="relative overflow-visible rounded-[1.75rem] border border-line bg-card/90 shadow-xl shadow-stone-900/10">
+        <div className="relative z-30 flex flex-col justify-between gap-3 border-b border-line bg-card/90 p-5 sm:flex-row sm:items-end sm:p-6">
           <div>
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.24em] text-muted">
               Holdings table
@@ -803,7 +803,7 @@ export function PortfolioWorkspace() {
               )}
             </button>
             {isRunningReport ? (
-              <div className="pointer-events-none absolute right-0 top-full z-20 mt-2 hidden w-64 rounded-xl bg-foreground px-3 py-2 text-xs font-medium leading-5 text-card shadow-xl shadow-stone-900/20 group-hover:block group-focus-within:block">
+              <div className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden w-64 rounded-xl bg-foreground px-3 py-2 text-xs font-medium leading-5 text-card shadow-xl shadow-stone-900/20 group-hover:block group-focus-within:block">
                 One report generation is already processing. You can close the modal and keep working.
               </div>
             ) : null}
@@ -848,7 +848,7 @@ export function PortfolioWorkspace() {
                     colSpan={11}
                     className="px-6 py-12 text-center text-muted"
                   >
-                    No holdings yet. Add one manually or seed the sample
+                    No holdings yet. Add one manually or load the sample
                     portfolio.
                   </td>
                 </tr>
